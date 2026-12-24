@@ -1,4 +1,6 @@
 // Player save data. Bump nothing: missing fields are filled from DEFAULTS, so old saves keep loading.
+import { isNative, loadBackup, saveBackup } from './native.js';
+
 const KEY = 'frogpile.v1';
 const DEFAULTS = {
   next: 1,            // highest unlocked level
@@ -12,9 +14,13 @@ const DEFAULTS = {
 export const PRICE = { undo: 15, hint: 40, bull: 60, moves: 80 };
 
 let data;
-try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { data = {}; }
+try { data = JSON.parse(localStorage.getItem(KEY) || (isNative && await loadBackup(KEY))) || {}; } catch { data = {}; }
 export const save = { ...structuredClone(DEFAULTS), ...data };
-export function commit() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } }
+export function commit() {
+  const text = JSON.stringify(save);
+  try { localStorage.setItem(KEY, text); } catch { /* private mode: play on without saving */ }
+  saveBackup(KEY, text);
+}
 
 /** Local calendar day as YYYY-MM-DD, offset in days. */
 export function day(offset = 0) {

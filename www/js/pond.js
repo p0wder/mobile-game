@@ -1,10 +1,12 @@
 // Canvas renderer: owns where every frog is drawn and plays back rule events.
 import { ROW, colour, isOpen, topRun } from './core.js';
+import { layoutPads, padBox } from './layout.js';
+import { getFold } from './screen.js';
 import { frogSprite, lilyPad, SPRITE } from './art.js';
 import * as sfx from './sound.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const PITCH = 0.56, TALL = 4.45; // in frog widths
+const PITCH = 0.56; // in frog widths
 
 export class Pond {
   constructor(canvas) {
@@ -15,7 +17,7 @@ export class Pond {
   }
 
   setState(state, asleep) {
-    this.state = state; this.shown = state; this.asleep = asleep; this.tweens = []; this.fx = []; this.picked = -1; this.hint = null; this.base = null;
+    this.playing = false; this.state = state; this.shown = state; this.asleep = asleep; this.tweens = []; this.fx = []; this.picked = -1; this.hint = null; this.base = null;
     this.frogs.clear();
     state.stacks.forEach((t, i) => t.forEach((cell, j) => this.frogs.set(cell, { cell, ...this.spot(i, j), sq: 0, mouth: 0 })));
   }
@@ -26,19 +28,15 @@ export class Pond {
     this.dpr = Math.min(3, devicePixelRatio || 1);
     this.w = r.width; this.h = r.height;
     this.cv.width = Math.round(r.width * this.dpr); this.cv.height = Math.round(r.height * this.dpr);
-    const n = this.state.stacks.length, rows = Math.ceil(n / ROW), cols = Math.min(ROW, n);
-    this.u = Math.min(92, (this.w - 12) / (cols * 1.34), this.h / (rows * TALL));
-    this.gap = Math.min(this.u * 1.6, (this.w - 12) / cols);
-    this.base = [...Array(n).keys()].map(i => {
-      const row = Math.floor(i / ROW), inRow = Math.min(ROW, n - row * ROW);
-      const rowH = this.u * TALL, top = (this.h - rows * rowH) / 2;
-      return { x: this.w / 2 + (i % ROW - (inRow - 1) / 2) * this.gap, y: top + (row + 1) * rowH - this.u * 0.42 };
-    });
-    if (!this.tweens.length) this.state.stacks.forEach((t, i) => t.forEach((cell, j) => Object.assign(this.frogs.get(cell) || {}, this.spot(i, j))));
+    const f = getFold(), fold = f && { ...f, x: f.x - r.left, y: f.y - r.top };
+    Object.assign(this, layoutPads(this.state.stacks.length, r.width, r.height, fold));
+    // Mid-move, frogs finish their hop and playback puts them on the new spots.
+    if (!this.playing) this.settle();
   }
+  settle() { this.state.stacks.forEach((t, i) => t.forEach((cell, j) => Object.assign(this.frogs.get(cell) || {}, this.spot(i, j)))); }
 
   spot(i, j) { return this.base ? { x: this.base[i].x, y: this.base[i].y - j * this.u * PITCH } : { x: 0, y: 0 }; }
-  box(i) { return { x: this.base[i].x - this.gap / 2, y: this.base[i].y - this.u * (TALL - 0.5), w: this.gap, h: this.u * (TALL - 0.05) }; }
+  box(i) { return padBox(this, i); }
 
   tween(ms, step, delay = 0) {
     if (calm.matches) { ms *= 0.4; delay *= 0.4; }
@@ -64,7 +62,7 @@ export class Pond {
   async playback(before, events, after) {
     const piles = before.stacks.map(t => t.slice());
     this.shown = { stacks: piles, locks: before.locks, popped: before.popped };
-    this.state = after; this.picked = -1; this.hint = null;
+    this.state = after; this.picked = -1; this.hint = null; this.playing = true;
     const send = (from, to, cells, wait = 0) => {
       piles[from].splice(piles[from].length - cells.length);
       return cells.slice().reverse().map((cell, k) => { // top frog goes first
@@ -87,7 +85,8 @@ export class Pond {
       if (e.type === 'unlock') { this.burst(this.base[e.at].x, this.base[e.at].y - this.u, '#c9e27a', 18); sfx.croak(6); }
     }
     // Same-colour frogs keep board order, so settle each one exactly.
-    after.stacks.forEach((t, i) => t.forEach((cell, j) => Object.assign(this.frogs.get(cell), this.spot(i, j))));
+    this.playing = false;
+    this.settle();
     this.shown = after;
   }
 

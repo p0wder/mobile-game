@@ -1,4 +1,6 @@
 // All sound is synthesised, so there are no audio files to load or license.
+import { buzz as vibrate } from './native.js';
+
 let ac = null, on = true;
 export const setSound = v => { on = v; };
 function ctx() {
@@ -37,4 +39,4 @@ export function splash(delay = 0) {
 }
 export const win = () => [0, 4, 7, 12, 16].forEach((k, i) => tone('triangle', 523 * 2 ** (k / 12), 526 * 2 ** (k / 12), 0.4, 0.13, i * 0.09));
 export const lose = () => [7, 3, 0].forEach((k, i) => tone('triangle', 262 * 2 ** (k / 12), 255 * 2 ** (k / 12), 0.35, 0.12, i * 0.16));
-export const buzz = ms => { if (on) try { navigator.vibrate?.(ms); } catch { /* not supported */ } };
+export const buzz = pattern => { if (on) vibrate(pattern); };

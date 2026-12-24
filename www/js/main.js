@@ -4,6 +4,8 @@ import { LEVELS, DAILY } from './levels.js';
 import { PALETTE, starSvg } from './art.js';
 import { Pond, drawHero } from './pond.js';
 import { save, commit, day, dayNumber, streak, PRICE } from './store.js';
+import { watchFold } from './screen.js';
+import { onBack } from './native.js';
 import * as sfx from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -268,9 +270,15 @@ $('playBtn').onclick = () => { sfx.tap(); if (save.run) resume(save.run); else i
 $('dailyBtn').onclick = () => { sfx.tap(); if (save.run?.kind === 'daily' && save.run.n === dayNumber() % DAILY.length) resume(save.run); else start('daily', dayNumber() % DAILY.length); };
 $('mapBtn').onclick = () => { sfx.tap(); show('map'); };
 $('grid').onclick = e => { const n = +e.target.closest('button')?.dataset.n; if (n) { sfx.tap(); start('level', n); } };
-$('back').onclick = () => { if (!busy) { sfx.tap(); $('sheet').hidden = true; show('home'); } };
+function goBack() {
+  if (document.body.dataset.screen === 'home') return false;
+  if (!busy) { sfx.tap(); $('sheet').hidden = true; show('home'); }
+}
+$('back').onclick = goBack;
+onBack(goBack);
 $('soundBtn').onclick = () => { save.sound = !save.sound; sfx.setSound(save.sound); commit(); sfx.tap(); drawHome(); };
 new ResizeObserver(layout).observe($('board'));
+watchFold(layout);
 
 sfx.setSound(save.sound);
 if (save.run?.kind === 'daily' && save.run.n !== dayNumber() % DAILY.length) save.run = null; // yesterday's pond
