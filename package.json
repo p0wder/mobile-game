@@ -1,0 +1,11 @@
+{
+  "name": "frogpile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory www",
+    "levels": "node tools/generate-levels.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
