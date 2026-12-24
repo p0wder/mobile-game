@@ -1,11 +1,26 @@
 {
-  "name": "frogpile",
+  "name": "kittenpile",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080 --directory www",
     "levels": "node tools/generate-levels.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "vendor": "node tools/vendor.mjs",
+    "sync": "npm run vendor && cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/preferences": "9.0.3",
+    "@capgo/native-purchases": "9.0.1",
+    "@erkamyaman/capacitor-foldable": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
   }
 }

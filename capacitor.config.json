@@ -1,0 +1,11 @@
+{
+  "appId": "com.p0wder.kittenpile",
+  "appName": "Kittenpile",
+  "webDir": "www",
+  "backgroundColor": "#175743",
+  "plugins": {
+    "NativePurchases": {
+      "autoFinishTransactions": false
+    }
+  }
+}
