@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeState, play, evolve, superpower, bigMeow, fly, storm, canMove, isWon, puppyAt, RAINBOW, neighbours, colour, topRun } from '../www/js/core.js';
+import { makeState, play, evolve, bigMeow, fly, storm, canMove, isWon, puppyAt, RAINBOW, neighbours, colour, topRun } from '../www/js/core.js';
 import { solve } from '../www/js/solver.js';
 import { LEVELS, DAILY } from '../www/js/levels.js';
 
@@ -107,32 +107,6 @@ for (const [name, list] of [['level', LEVELS], ['daily', DAILY]]) {
   });
 }
 
-const tops = r => r.state.stacks.map(t => t.map(colour).join(''));
-test('each coat has its own superpower', () => {
-  assert.deepEqual(tops(superpower(on(['12', '3', '']), 0, 0, 1)), ['1', '32', ''], 'pounce ignores colour');
-  assert.equal(superpower(on(['1', '121212']), 0, 0, 1), null, 'but needs room');
-  const sun = superpower(on(['1', '1', '2'], { ice: { 0: true }, locks: { 1: 2 }, sinks: { 2: 0 }, puppy: { row: 0, every: 2 } }), 1).state;
-  assert.deepEqual([sun.ice[0], sun.locks[1], sun.sinks[2], sun.puppy], [false, 0, -1, null]);
-  assert.equal(superpower(on(['1']), 1), null, 'nothing to clear');
-  assert.deepEqual(tops(superpower(on(['12', '21']), 2, 0, 1)), ['11', '22']);
-  assert.equal(superpower(on(['1']), 3).events[0].type, 'chill');
-  assert.deepEqual(tops(superpower(on(['31213']), 4, 0)), ['11233'], 'groom keeps the top coat on top');
-  assert.deepEqual(tops(superpower(on(['12']), 5, 0)), ['1' + RAINBOW]);
-  assert.deepEqual(tops(superpower(on(['1123']), 6, 0)), ['3211']);
-  assert.deepEqual(tops(superpower(on(['1223']), 7, 0)), ['2231']);
-  assert.equal(superpower(on(['1123'], { ice: { 0: true } }), 6, 0), null, 'frozen stacks stay put');
-});
-test('superpowers set off groups and never lose or invent kittens', () => {
-  assert.equal(superpower(on(['1112', '21']), 2, 0, 1).chain, 1);
-  assert.equal(superpower(on(['22']), 7, 0), null);
-  for (const l of LEVELS) for (let coat = 0; coat < 8; coat++) for (let a = 0; a < l.stacks.length; a++) {
-    const s = makeState(l), r = superpower(s, coat, a, (a + 1) % l.stacks.length);
-    if (!r) continue;
-    const gone = r.events.filter(e => e.type === 'leap').length * 4;
-    assert.equal(r.state.stacks.flat().length + gone, s.stacks.flat().length);
-    assert.equal(new Set(r.state.stacks.flat()).size, r.state.stacks.flat().length);
-  }
-});
 test('groups in a row evolve further and score more', () => {
   const r = play(st(['1133', '1300', '13', '00']), 3, 1), one = evolve(r.events, 0);
   assert.deepEqual([one.roll, one.points, one.groups.map(g => g.form)], [3, 850, [1, 2, 3]]);

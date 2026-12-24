@@ -1,6 +1,6 @@
 # Kittenpile
 
-A sort puzzle with chain reactions. Tap a stack of kittens, then tap where it should hop. Four alike evolve into a bigger cat, and the kitten uncovered beneath calls its matching friends from the stacks next door. If that makes four, they evolve too, one step further. Each coat charges its own superpower.
+A sort puzzle with chain reactions. Tap a stack of kittens, then tap where it should hop. Four alike evolve into a bigger cat, and the kitten uncovered beneath calls its matching friends from the stacks next door. If that makes four, they evolve too, one step further.
 
 ## Run it
 

@@ -12,14 +12,12 @@ const DEFAULTS = {
   music: true,
   buzz: true,
   powers: { wings: 3, storm: 1, endless: 1 }, // sold in the shop; everyone starts with a few to try
-  charge: [3, 0, 0, 0, 0, 0, 0, 0], // groups combined per coat, towards its superpower. Ginger starts ready to try
   found: {},          // cat book: coat -> evolved forms seen, e.g. { 0: [1, 2] }
   best: {},           // level number -> best score
   receipts: [],       // store transactions already granted
   endlessOn: '',      // the garden an endless-moves power is running on
   run: null,          // puzzle in progress
 };
-export const FULL = 3; // groups of a coat that charge its superpower
 export const PRICE = { undo: 15, hint: 40, meow: 60, moves: 80 };
 
 let data;

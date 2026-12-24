@@ -76,17 +76,6 @@ export class Garden {
       if (e.type === 'thaw') { this.shown.ice[e.at] = false; const b = this.base[e.at]; for (const h of [0.4, 1.4, 2.4]) this.burst(b.x, b.y - this.u * h, '#dff6ff', 9); sfx.crack(); await this.wait(120); }
       if (e.type === 'trot') { const a = this.base[e.from], b = this.base[e.to]; await this.tween(420, k => { this.puppyPos = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }); this.puppyPos = null; this.shown.turn = after.turn; }
       if (e.type === 'storm') await this.storm(e, piles);
-      if (e.type === 'sunbeam') { Object.assign(this.shown, { ice: after.ice, sinks: after.sinks, puppy: null, locks: after.locks }); this.flash = 1; this.base.forEach(b => this.burst(b.x, b.y - this.u, '#ffe98a', 10)); sfx.power(); await this.wait(450); }
-      if (e.type === 'chill') { this.burst(this.w / 2, this.h / 2, '#cfefff', 40); sfx.power(); await this.wait(300); }
-      if (e.type === 'magic') {
-        const f = this.kittens.get(e.old); this.kittens.delete(e.old); f.cell = e.cell; this.kittens.set(e.cell, f); this.asleep.delete(e.old);
-        piles[e.at][piles[e.at].length - 1] = e.cell; this.burst(f.x, f.y - this.u * 0.5, '#e3d1ff', 24); sfx.power(); await this.wait(350);
-      }
-      if (e.type === 'rearrange') {
-        sfx.power();
-        for (const [i, order] of e.stacks) piles[i].splice(0, piles[i].length, ...order);
-        await Promise.all(e.stacks.flatMap(([i, order]) => order.map((cell, j) => { this.asleep.delete(cell); return this.jump(cell, this.spot(i, j), this.u * 0.5, 320, j * 30); })));
-      }
       if (e.type === 'call') {
         const top = this.kittens.get(piles[e.at][piles[e.at].length - 1]);
         sfx.meow(colour(top.cell));

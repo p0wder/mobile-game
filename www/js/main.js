@@ -1,9 +1,9 @@
-import { SUPERPOWERS, FORMS, superpower, evolve, makeState, play, bigMeow, storm, fly, canFly, canMove, legalMoves, isWon, isOpen, puppyAt, runColour, RAINBOW, colour } from './core.js';
+import { FORMS, evolve, makeState, play, bigMeow, storm, fly, canFly, canMove, legalMoves, isWon, isOpen, puppyAt, runColour, RAINBOW, colour } from './core.js';
 import { solve } from './solver.js';
 import { LEVELS, DAILY } from './levels.js';
 import { PALETTE, catSprite, starSvg } from './art.js';
 import { Garden, drawHero } from './garden.js';
-import { save, commit, day, dayNumber, streak, PRICE, FULL } from './store.js';
+import { save, commit, day, dayNumber, streak, PRICE } from './store.js';
 import { watchFold } from './screen.js';
 import { onBack } from './native.js';
 import { POWERS, PACKS, prices, buy, openStore } from './shop.js';
@@ -15,7 +15,7 @@ const GRACE = 2;     // moves without a combine before evolving starts over
 let run = null;      // { kind, n, state, left, used, asleep, past }
 let level = null;
 let busy = false, queued = null;
-let mode = null; // 'meow', 'storm', 'wings' or a coat number while the player picks a stack for that power
+let mode = null; // 'meow', 'storm' or 'wings' while the player picks a stack for that power
 
 /* ---------- screens ---------- */
 function show(screen) {
@@ -78,7 +78,6 @@ function tipFor() {
   if (run.n === first(l => l.sinks)) return 'The gold cushion goes flat after that many landings. Kittens can still hop off.';
   if (run.n === first(l => l.puppy)) return 'The puppy blocks a stack, then trots on. The number is how many moves it stays.';
   if (run.n === first(l => l.stacks.join('').includes('8'))) return 'Rainbow kittens match any colour. One colour is a kitten short, so spend it there.';
-  if (run.n === 3) return 'Combine kittens to charge the superpower for that coat. Ginger is ready: tap its face.';
   if (run.n === 4) return 'Every extra link in a chain gives you a move back.';
   if (run.n === 5) return 'Keep combining within 3 moves of the last one to evolve bigger cats.';
   return '';
@@ -94,12 +93,6 @@ function refresh() {
   $('movesBox').classList.toggle('low', !free && run.left <= 3);
   $('stars').innerHTML = [1, 2, 3].map(k => starSvg(k <= starsFor(run.used))).join('');
   $('score').textContent = run.score ? run.score.toLocaleString() : '';
-  $('supers').hidden = run.kind === 'level' && run.n < 3;
-  [...$('supers').children].forEach((b, coat) => {
-    const have = Math.min(FULL, save.charge[coat]), ready = have === FULL;
-    b.style.setProperty('--k', have / FULL); b.className = ready ? 'ready' : ''; b.setAttribute('aria-pressed', mode === coat);
-    b.setAttribute('aria-label', `${PALETTE[coat].name}: ${SUPERPOWERS[coat].name}, ${ready ? 'ready' : `${have} of ${FULL}`}`);
-  });
   for (const b of document.querySelectorAll('[data-boost]')) {
     const kind = b.dataset.boost, tag = b.querySelector('i');
     if (tag) { const have = save.boosts[kind]; tag.textContent = have || PRICE[kind]; tag.className = have ? '' : 'cost'; b.setAttribute('aria-label', `${b.querySelector('span').textContent}, ${have ? `${have} left` : `costs ${PRICE[kind]} fish`}`); }
@@ -112,9 +105,7 @@ function refresh() {
 }
 function aim() {
   const p = garden.picked;
-  const ok = typeof mode === 'number' ? (s, a, b) => superpower(s, mode, a, b) : mode === 'wings' ? canFly : canMove;
-  const all = run.state.stacks.map((_, i) => i);
-  garden.targets = new Set(p >= 0 ? all.filter(i => ok(run.state, p, i)) : typeof mode === 'number' && SUPERPOWERS[mode].pads === 1 ? all.filter(i => superpower(run.state, mode, i)) : []);
+  garden.targets = new Set(p < 0 ? [] : run.state.stacks.map((_, i) => i).filter(i => (mode === 'wings' ? canFly : canMove)(run.state, p, i)));
 }
 function layout() {
   if (document.body.dataset.screen !== 'game' || !run) return;
@@ -151,14 +142,13 @@ function tapPad(i) {
   if (mode === 'meow') return callMeow(i);
   if (mode === 'storm') return callStorm(i);
   if (mode === 'wings') return takeWing(i);
-  if (mode !== null) return aimSuper(i);
   if (p === i) { garden.picked = -1; sfx.tap(); }
   else if (p >= 0 && canMove(s, p, i)) return move(p, i);
   else if (s.stacks[i].length && isOpen(s, i)) { garden.picked = i; sfx.tap(); }
   else if (s.stacks[i].length || p >= 0) { garden.nudge(p >= 0 ? p : i); sfx.nope(); }
   refresh();
 }
-const snapshot = () => ({ state: run.state, left: run.left, used: run.used, score: run.score, roll: run.roll, idle: run.idle, charge: save.charge.slice() });
+const snapshot = () => ({ state: run.state, left: run.left, used: run.used, score: run.score, roll: run.roll, idle: run.idle });
 
 async function move(from, to) {
   const res = play(run.state, from, to);
@@ -179,7 +169,6 @@ async function animate(res) {
   run.roll = roll; run.score += points;
   for (const { coat, form } of groups) {
     if (coat === RAINBOW) continue;
-    save.charge[coat] = Math.min(FULL, save.charge[coat] + 1);
     save.found[coat] = [...new Set([...(save.found[coat] || []), form])];
   }
   run.state = res.state;
@@ -281,8 +270,7 @@ function say(text) { $('tip').textContent = text; }
 
 function undo() {
   const last = run.past.pop();
-  const { charge, ...rest } = last;
-  Object.assign(run, rest); if (charge) save.charge = charge;
+  Object.assign(run, last);
   const asleep = garden.asleep;
   garden.setState(run.state, asleep); layout(); refresh(); coach(); keep();
 }
@@ -314,51 +302,12 @@ $('boosts').onclick = e => {
   if (kind === 'meow') { mode = 'meow'; garden.picked = -1; say('Pick a stack. Its top kitten calls every match in the garden, for no moves.'); refresh(); }
 };
 
-/* ---------- superpowers: one for each coat ---------- */
-$('supers').replaceChildren(...SUPERPOWERS.map((_, coat) => {
-  const b = document.createElement('button'), cv = catSprite(coat, 'calm', 120);
-  const face = document.createElement('canvas'); face.width = face.height = 120;
-  face.getContext('2d').drawImage(cv, 0, 0); b.append(face);
-  b.onclick = () => tapSuper(coat);
-  return b;
-}));
-function tapSuper(coat) {
-  if (busy || !run || run.over) return;
-  const p = SUPERPOWERS[coat], need = FULL - save.charge[coat];
-  garden.picked = -1;
-  if (mode === coat) { mode = null; say(''); return refresh(); }
-  mode = null;
-  if (need > 0) { sfx.meow(coat); say(`${p.name}: ${p.text} Combine ${need} more ${PALETTE[coat].name} ${need === 1 ? 'group' : 'groups'} to charge it.`); return refresh(); }
-  if (p.moves && run.left === null) { sfx.nope(); say('This garden has no move limit. Save it for later.'); return refresh(); }
-  if (!p.pads) return useSuper(coat);
-  sfx.meow(coat); mode = coat;
-  say(`${p.name}: ${p.text} ${p.pads === 2 ? 'Pick two stacks.' : 'Pick a stack.'}`);
-  refresh();
-}
-function aimSuper(i) {
-  const p = garden.picked;
-  if (SUPERPOWERS[mode].pads === 1) return useSuper(mode, i);
-  if (p < 0 && run.state.stacks[i].length && isOpen(run.state, i)) { garden.picked = i; sfx.tap(); return refresh(); }
-  if (p === i) { garden.picked = -1; sfx.tap(); return refresh(); }
-  if (p < 0) { garden.nudge(i); return sfx.nope(); }
-  useSuper(mode, p, i);
-}
-async function useSuper(coat, a, b) {
-  const res = superpower(run.state, coat, a, b), p = SUPERPOWERS[coat];
-  if (!res) { if (a >= 0) garden.nudge(a); sfx.nope(); return say(`${p.name} would change nothing there.`); }
-  run.past.push(snapshot());
-  save.charge[coat] = 0; mode = null; say('');
-  if (run.left !== null) run.left += res.bonus + (p.moves || 0);
-  sfx.meow(coat);
-  await animate(res);
-}
-
 /* ---------- cat book ---------- */
 const found = () => Object.values(save.found).reduce((n, f) => n + f.length, 0);
 function openBook() {
   sheet({
     title: 'Cat book', text: 'Combine four alike for a cat. Combine again within 3 moves and the next one is bigger.',
-    list: SUPERPOWERS.map((p, coat) => `<h3>${PALETTE[coat].name[0].toUpperCase()}${PALETTE[coat].name.slice(1)}</h3><p class="left"><b>${p.name}.</b> ${p.text}</p><div class="book">${FORMS.map((f, k) => {
+    list: PALETTE.slice(0, 8).map((p, coat) => `<h3>${p.name[0].toUpperCase()}${p.name.slice(1)}</h3><div class="book">${FORMS.map((f, k) => {
       const have = save.found[coat]?.includes(k + 1);
       return `<canvas width="120" height="120" data-cat="${coat},${k + 1}" class="${have ? '' : 'no'}" role="img" aria-label="${have ? f.name : 'Not found yet'}"></canvas>`;
     }).join('')}</div>`).join(''),

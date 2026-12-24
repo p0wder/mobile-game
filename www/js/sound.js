@@ -86,7 +86,6 @@ export function purr() {
   if (!on.sound || !wake()) return;
   for (let k = 0; k < 26; k++) tone('triangle', 62, 48, 0.036, 0.13 * Math.sin((k + 1) / 27 * Math.PI), k * 0.042);
 }
-export const power = () => { [0, 2, 5, 7].forEach((n, i) => bell(n + 2, 0.09, i * 0.05)); buzz('chain'); };
 export function leap(chain) { // climbs with every link in a chain
   [0, 1, 2].forEach(i => bell(chain - 1 + i * 2, 0.1, i * 0.06));
   buzz('leap', chain);

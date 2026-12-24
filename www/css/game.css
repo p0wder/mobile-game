@@ -48,12 +48,6 @@ h1{font-size:clamp(40px,12.5vw,70px);line-height:1;margin:0;color:var(--ink)}
 .pair i{font-style:normal}
 
 #game{padding-bottom:calc(10px + var(--bot))}
-#supers{display:flex;justify-content:center;gap:4px;padding:2px 8px 0}
-#supers button{--k:0;position:relative;flex:0 1 46px;aspect-ratio:1;border-radius:50%;padding:4px;background:conic-gradient(#ffd23f calc(var(--k)*1turn),#0c2c2580 0)}
-#supers canvas{display:block;width:100%;aspect-ratio:1;border-radius:50%;background:#f3efe0;filter:saturate(.45);opacity:.9}
-#supers .ready canvas{filter:none;opacity:1;background:#fff}
-#supers .ready{animation:beat .8s infinite alternate}
-#supers [aria-pressed=true]{background:var(--pink)}
 #tip{margin:4px 16px 0;min-height:46px;display:grid;place-items:center;text-align:center;font-size:16px;line-height:1.35;text-wrap:balance}
 #board{flex:1;min-height:0;position:relative}
 #garden{position:absolute;inset:0;width:100%;height:100%}
@@ -95,7 +89,6 @@ h1{font-size:clamp(40px,12.5vw,70px);line-height:1;margin:0;color:var(--ink)}
 #sheet .book{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 #sheet .book canvas{width:100%;aspect-ratio:1;background:#fff;border-radius:10px}
 #sheet .book canvas.no{filter:brightness(0);opacity:.13;background:none}
-#sheet .list p.left{text-align:left;margin:-6px 0 0}
 #sheet h3{font:400 19px/1.1 "Titan One",sans-serif;margin:8px 0 0}
 #sheet .list:empty{display:none}
 #sheet .list p{margin:4px;font-size:14px;text-align:center}
@@ -119,8 +112,7 @@ h1{font-size:clamp(40px,12.5vw,70px);line-height:1;margin:0;color:var(--ink)}
   [data-screen=game] #movesBox.low b{color:#ffd23f}
   #game{position:relative;padding-right:92px}
   #boosts{position:absolute;right:0;top:0;bottom:0;width:92px;grid-template-columns:1fr;align-content:center;padding:var(--top) 12px var(--bot) 0}
-  #top{display:flex;align-items:center;justify-content:center;padding-top:calc(6px + var(--top))}#tip{min-height:0;font-size:14px;margin-top:0;flex:0 1 auto}#tip:empty{display:none}
-  #supers button{flex-basis:44px}
+  #tip{min-height:0;font-size:14px;margin-top:calc(6px + var(--top))}#tip:empty{display:none}
   h1{font-size:44px}
 }
 /* A fold across the screen. --fx --fy --fw --fh describe the band to keep clear (screen.js). */
@@ -128,9 +120,7 @@ h1{font-size:clamp(40px,12.5vw,70px);line-height:1;margin:0;color:var(--ink)}
 .fold-v #home{flex-direction:row;align-items:stretch;gap:var(--fw);padding-inline:0}
 .fold-v .poster{flex:none!important;width:var(--l)!important;padding-inline:16px}
 .fold-v .actions{flex:none;width:min(400px,var(--r) - 32px);margin:auto}
-.fold-v #top{display:flex;gap:var(--fw);align-items:center}
 .fold-v #tip{width:var(--l);margin-inline:0;padding-inline:16px}
-.fold-v #supers{width:var(--r)}
 .fold-v #boosts{position:static;width:auto;gap:8px;grid-template-columns:repeat(2,min(124px,var(--l)/2 - 12px)) var(--fw) repeat(3,min(110px,var(--r)/3 - 12px));justify-content:start;padding-inline:0;margin-left:max(0px,var(--l) - 264px)}
 .fold-v #boosts button:nth-child(n+3){grid-row:1}
 .fold-v #boosts button:nth-child(3){grid-column:4}

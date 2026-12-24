@@ -153,51 +153,6 @@ export function storm(state, col) {
   return done(s, events, chain);
 }
 
-/**
- * Each coat's own superpower. pads: how many stacks the player picks for it.
- * The number of each coat stays the same, or one becomes a rainbow, so groups of four always add up.
- */
-export const SUPERPOWERS = [
-  { name: 'Pounce', pads: 2, text: 'One top kitten jumps to any cushion with room.' },
-  { name: 'Sunbeam', pads: 0, text: 'Melts ice, loosens yarn, plumps cushions and sends the puppy home.' },
-  { name: 'Swap', pads: 2, text: 'The top kittens of two stacks trade places.' },
-  { name: 'Chill', pads: 0, text: 'Gives you 4 extra moves.', moves: 4 },
-  { name: 'Groom', pads: 1, text: 'Tidies one stack so matching kittens sit together.' },
-  { name: 'Magic', pads: 1, text: 'Turns a top kitten into a rainbow.' },
-  { name: 'Somersault', pads: 1, text: 'Flips a stack upside down.' },
-  { name: 'Shadow', pads: 1, text: 'The bottom kitten sneaks up to the top.' },
-];
-/** Returns a result like play(), or null if it would do nothing there. */
-export function superpower(state, coat, a, b) {
-  const s = clone(state), events = [], pads = SUPERPOWERS[coat].pads;
-  if (pads > 0 && !(s.stacks[a]?.length && isOpen(s, a))) return null;
-  if (pads > 1 && (a === b || !isOpen(s, b))) return null;
-  const A = s.stacks[a], B = s.stacks[b], look = t => t.map(colour).join(), before = s.stacks.map(look), touched = [a, b].slice(0, pads);
-  switch (coat) {
-    case 0: if (B.length >= CAP) return null; B.push(A.pop()); break;
-    case 1:
-      if (!s.ice.includes(true) && !s.puppy && s.sinks.every(n => n < 0) && s.locks.every(n => n <= s.popped)) return null;
-      s.ice.fill(false); s.sinks.fill(-1); s.puppy = null; s.locks = s.locks.map(() => 0);
-      events.push({ type: 'sunbeam' });
-      break;
-    case 2: { if (!B.length) return null; const x = A.pop(); A.push(B.pop()); B.push(x); break; }
-    case 3: events.push({ type: 'chill' }); break;
-    case 4: { // the coat on top stays on top; rainbows sit just beneath it
-      const top = runColour(A), first = c => (colour(c) === top ? 99 : colour(c) === RAINBOW ? 98 : A.findIndex(x => colour(x) === colour(c)));
-      const order = new Map(A.map(c => [c, first(c)]));
-      A.sort((x, y) => order.get(x) - order.get(y)); break;
-    }
-    case 5: { const old = A[A.length - 1]; if (colour(old) === RAINBOW) return null; const cell = (old & ~15) | RAINBOW; A[A.length - 1] = cell; events.push({ type: 'magic', at: a, old, cell }); break; }
-    case 6: A.reverse(); break;
-    case 7: A.push(A.shift()); break;
-  }
-  if (pads && s.stacks.every((t, i) => look(t) === before[i])) return null;
-  if (pads && coat !== 5) events.push({ type: 'rearrange', stacks: touched.map(i => [i, s.stacks[i].slice()]) });
-  let chain = 0;
-  for (const i of touched) chain += settle(s, i, events);
-  return done(s, events, chain);
-}
-
 /* ---------- evolving ---------- */
 
 /** What four combined kittens turn into, and the points for it. */
