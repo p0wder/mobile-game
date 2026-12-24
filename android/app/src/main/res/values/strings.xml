@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Frogpile</string>
-    <string name="title_activity_main">Frogpile</string>
-    <string name="package_name">com.p0wder.frogpile</string>
-    <string name="custom_url_scheme">com.p0wder.frogpile</string>
+    <string name="app_name">Kittenpile</string>
+    <string name="title_activity_main">Kittenpile</string>
+    <string name="package_name">com.p0wder.kittenpile</string>
+    <string name="custom_url_scheme">com.p0wder.kittenpile</string>
 </resources>

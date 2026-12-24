@@ -1,5 +1,5 @@
 {
-  "name": "frogpile",
+  "name": "kittenpile",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -17,6 +17,7 @@
     "@capacitor/haptics": "9.0.0",
     "@capacitor/ios": "9.2.1",
     "@capacitor/preferences": "9.0.3",
+    "@capgo/native-purchases": "9.0.1",
     "@erkamyaman/capacitor-foldable": "9.1.1"
   },
   "devDependencies": {

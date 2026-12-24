@@ -1,15 +1,22 @@
-import { GROUP, colour, isWon, legalMoves, play, clone } from './core.js';
+import { GROUP, RAINBOW, colour, isWon, legalMoves, play, clone, puppyAt } from './core.js';
 
-const key = s => s.stacks.map(t => t.map(c => colour(c).toString(16)).join('')).join('|');
+const key = s => {
+  let k = s.stacks.map(t => t.map(c => colour(c).toString(16)).join('')).join('|');
+  if (s.ice.includes(true)) k += 'i' + s.ice.map(Number).join('');
+  if (s.sinks.some(n => n >= 0)) k += 's' + s.sinks.join();
+  // Same place, same wait and same direction is the same puppy.
+  if (s.puppy) k += 'n' + puppyAt(s) + puppyAt(s, s.turn + s.puppy.every) + (s.turn % s.puppy.every);
+  return k;
+};
 
 // Every move joins at most one pair of runs, so runs beyond one per remaining group cost a move each.
 function estimate(s) {
-  let runs = 0, frogs = 0;
+  let runs = 0, kittens = 0;
   for (const t of s.stacks) {
-    frogs += t.length;
-    for (let i = 0; i < t.length; i++) if (!i || colour(t[i]) !== colour(t[i - 1])) runs++;
+    kittens += t.length;
+    for (let i = 0; i < t.length; i++) if (!i || (colour(t[i]) !== colour(t[i - 1]) && colour(t[i]) !== RAINBOW && colour(t[i - 1]) !== RAINBOW)) runs++;
   }
-  return Math.max(frogs ? 1 : 0, runs - frogs / GROUP);
+  return Math.max(kittens ? 1 : 0, runs - kittens / GROUP);
 }
 
 /**

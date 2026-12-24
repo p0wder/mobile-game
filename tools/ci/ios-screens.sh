@@ -11,9 +11,9 @@ for want in "iPhone Duo" "iPhone 1[0-9]"; do
   xcrun simctl boot "$id" || true
   xcrun simctl bootstatus "$id" -b > /dev/null
   xcrun simctl install "$id" "$app"
-  xcrun simctl launch "$id" com.p0wder.frogpile
+  xcrun simctl launch "$id" com.p0wder.kittenpile
   sleep 15
   xcrun simctl io "$id" screenshot "shots/$(echo "$want" | tr -dc 'A-Za-z').png"
-  xcrun simctl spawn "$id" launchctl list | grep -q com.p0wder.frogpile || { echo "The app is not running"; exit 1; }
+  xcrun simctl spawn "$id" launchctl list | grep -q com.p0wder.kittenpile || { echo "The app is not running"; exit 1; }
   xcrun simctl shutdown "$id"
 done

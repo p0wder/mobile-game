@@ -34,7 +34,7 @@ jobs:
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: android
       - uses: actions/upload-artifact@v4
-        with: { name: frogpile-android, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: kittenpile-android, path: android/app/build/outputs/apk/debug/app-debug.apk }
       - name: Run on a foldable emulator
         run: bash tools/ci/android-fold.sh
       - uses: actions/upload-artifact@v4

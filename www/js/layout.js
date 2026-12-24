@@ -1,14 +1,14 @@
 // Where the pads go. Pure, so every phone shape can be tested without a phone.
 import { ROW } from './core.js';
 
-export const TALL = 4.45;  // height one stack needs, in frog widths
+export const TALL = 4.45;  // height one stack needs, in kitten widths
 const WIDE = 1.34;         // width one stack needs
 const MAX = 110;
 
 /**
  * n pads in a w by h board. fold is { x, y, w, h, vertical } in board coordinates, or null.
- * Rows of four stay whole, because frogs only call within a row. With a fold, each row gets
- * its own side of it. Without one, rows stack or sit side by side, whichever gives bigger frogs.
+ * Rows of four stay whole, because kittens only call within a row. With a fold, each row gets
+ * its own side of it. Without one, rows stack or sit side by side, whichever gives bigger kittens.
  */
 export function layoutPads(n, w, h, fold = null) {
   const rows = [];

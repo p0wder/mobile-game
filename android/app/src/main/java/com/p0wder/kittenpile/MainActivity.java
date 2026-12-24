@@ -1,4 +1,4 @@
-package com.p0wder.frogpile;
+package com.p0wder.kittenpile;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
