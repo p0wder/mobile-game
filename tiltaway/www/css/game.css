@@ -1,0 +1,87 @@
+@font-face{font-family:"Titan One";src:url(../fonts/titan-one.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Nunito;src:url(../fonts/nunito.woff2) format("woff2");font-weight:200 1000;font-display:swap}
+:root{color-scheme:light;--ground:#f6b52e;--ray:#fbc650;--ink:#3b1c0a;--tray:#7a2e1d;--side:#54190e;--btn:#d93a2b;--btnd:#9d2217;--arrow:#ffd98a;
+  --top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px);--right:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font:700 16px/1.35 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;
+  padding:var(--top) var(--right) var(--bot) var(--left);touch-action:manipulation;transition:background .4s}
+h1,h2,.big,#score,#sheetBig{font-family:"Titan One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;padding:0}
+button:focus-visible,canvas:focus-visible{outline:4px solid #fff;outline-offset:2px}
+#board:focus-visible{outline-offset:-4px}
+svg{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+#rays{position:fixed;inset:0;width:100%;height:100%;z-index:-1;stroke:none;fill:var(--ray)}
+section{display:none;height:100%;flex-direction:column}
+[data-screen=home] #home,[data-screen=game] #game{display:flex}
+.round{width:48px;height:48px;border-radius:16px;background:var(--tray);color:var(--arrow);display:grid;place-items:center;flex:none}
+.round svg{width:26px}
+
+#home{align-items:center;padding:20px;position:relative;gap:14px}
+#setBtn{position:absolute;top:16px;right:16px}
+h1{font-size:clamp(46px,14vw,84px);margin-top:52px;transform:rotate(-4deg)}
+#demo{flex:1;min-height:0;width:100%}
+.actions{width:100%;max-width:400px;display:grid;gap:14px}
+.big{background:var(--btn);color:#fff;font-size:25px;padding:17px 20px;border-radius:20px;box-shadow:0 7px 0 var(--btnd)}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 var(--btnd)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pair button,.plain{background:var(--tray);color:var(--on,#fff);border-radius:18px;padding:11px 12px;min-height:50px}
+.pair b,.pair span{display:block}
+.pair span{font-size:14px;font-weight:600}
+
+#game header{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,132px);gap:12px;align-items:center;padding:10px 14px 0;width:100%;max-width:760px;margin:auto;flex:none}
+#scoreBox{line-height:1.1}
+#score{display:block;font-size:34px}
+#bestNote,#tipNote{font-size:14px}
+#tipBox{display:grid;gap:4px;justify-items:end;text-align:right}
+#tipPips{display:flex;gap:5px}
+#tipPips i{width:22px;height:22px;border-radius:7px;background:var(--tray);opacity:.28;transition:.25s}
+#tipPips i.on{opacity:1;background:var(--btn);box-shadow:0 3px 0 var(--btnd)}
+#tipBox.new #tipPips{animation:pop .5s}
+#tipBar{width:76px;height:7px;border-radius:4px;background:var(--side);overflow:hidden}
+#tipBar i{display:block;height:100%;width:0;background:#fff;transition:width .3s}
+#tipNote{line-height:1.1}
+#say{margin:8px 16px 0;min-height:24px;text-align:center;font-size:17px;font-weight:800;text-wrap:balance;flex:none}
+#stage{flex:1;min-height:0;position:relative}
+#board{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+
+#sheet{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgb(30 8 0/.55);z-index:5}
+#sheet>div{background:var(--ground);border-radius:28px;padding:24px 22px;width:100%;max-width:380px;max-height:100%;overflow:auto;display:grid;gap:12px;text-align:center;box-shadow:0 8px 0 var(--side);animation:pop .28s}
+h2{font-size:29px}
+#sheetBig{font-size:58px}
+#sheetBig:empty,#sheetText:empty,#sheetList:empty{display:none}
+#sheetText{margin:0;text-wrap:balance;white-space:pre-line}
+#sheetActions{display:grid;gap:14px;margin-top:4px;padding-bottom:6px}
+#sheetActions .big{font-size:22px;padding:14px}
+.plain{font-weight:800}
+#sheetList{display:grid;gap:9px}
+#sheetList button{display:flex;align-items:center;gap:12px;text-align:left;min-height:54px;padding:8px 14px;border-radius:16px;background:var(--tray);color:var(--on,#fff)}
+#sheetList button span{margin-left:auto;font-weight:600;font-size:14px}
+#sheetList [aria-pressed=true]{outline:4px solid #fff}
+#sheetList [aria-disabled=true]{opacity:.72}
+#sheetList em{display:grid;grid-template-columns:18px 18px;gap:2px;padding:4px;border-radius:9px;flex:none}
+#sheetList em i{height:18px;border-radius:5px}
+@keyframes pop{40%{transform:scale(1.07)}}
+@media(max-height:560px) and (min-aspect-ratio:6/5){
+  #home{display:none;grid-template:auto 1fr/1fr 1fr;padding:12px 76px 12px 20px;gap:8px 24px}
+  [data-screen=home] #home{display:grid}
+  h1{margin:0;align-self:end;font-size:46px}#demo{grid-row:1/3;grid-column:1;order:-1;height:100%}
+  #say{margin-top:2px;min-height:20px;font-size:15px}#game header{padding-top:4px}
+}
+@media(max-height:620px) and (max-aspect-ratio:6/5){h1{margin-top:8px;font-size:46px}#home{gap:8px}}
+/* On a foldable, buttons stay off the crease. The home screen puts its picture and its buttons on opposite sides. */
+@media(min-height:561px){
+  .fold-v #home{display:none;grid-template:1fr auto auto 1fr/calc(var(--fx) - 20px) minmax(0,1fr);column-gap:calc(var(--fw) + 20px)}
+  .fold-v [data-screen=home] #home{display:grid}
+  .fold-v #demo{grid-column:1;grid-row:1/5;height:100%}
+  .fold-v h1{grid-column:2;grid-row:2;margin:0;justify-self:center;font-size:clamp(40px,8vw,72px)}
+  .fold-v .actions{grid-column:2;grid-row:3;justify-self:center}
+}
+.fold-h .actions{position:absolute;top:calc(var(--fy) + var(--fh) + 10px)}
+.fold-h #demo{flex:none;height:calc(var(--fy) - 190px)}
+.fold-v #sheet{padding-left:calc(var(--fx) + var(--fw) + 12px)}
+.fold-h #sheet{padding-top:calc(var(--fy) + var(--fh) + 8px)}
+.fold-v #game header{max-width:none;margin:0;grid-template-columns:48px calc(var(--fx) - 88px) minmax(0,1fr);column-gap:12px}
+.fold-v #say{width:calc(var(--fx) - 24px);margin-inline:12px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
