@@ -1,0 +1,11 @@
+{
+  "name": "tiltaway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory www",
+    "test": "node --test test/*.test.mjs",
+    "simulate": "node tools/simulate.mjs"
+  }
+}
