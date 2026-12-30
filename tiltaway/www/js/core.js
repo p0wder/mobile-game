@@ -17,8 +17,8 @@ export const SHAPES = [
   ['###/.#.', 2, 5], ['.#./###', 2, 5], ['#./##/#.', 2, 5], ['.#/##/.#', 2, 5],
   ['##./.##', 2, 6], ['.##/##.', 2, 6], ['#./##/.#', 2, 6], ['.#/##/#.', 2, 6],
   ['###/#..', 2, 7], ['###/..#', 2, 7], ['#../###', 2, 7], ['..#/###', 2, 7], ['##/#./#.', 2, 7], ['##/.#/.#', 2, 7], ['#./#./##', 2, 7], ['.#/.#/##', 2, 7],
-  ['###/###', 3, 4], ['##/##/##', 3, 4], ['#####', 3, 2], ['#/#/#/#/#', 3, 2],
-  ['###/#../#..', 3, 3], ['###/..#/..#', 3, 3], ['#../#../###', 3, 3], ['..#/..#/###', 3, 3], ['###/###/###', 4, 4],
+  ['###/###', 3, 6], ['##/##/##', 3, 6], ['#####', 3, 7], ['#/#/#/#/#', 3, 7],
+  ['###/#../#..', 3, 3], ['###/..#/..#', 3, 3], ['#../#../###', 3, 3], ['..#/..#/###', 3, 3], ['###/###/###', 4, 1],
 ].map(([pic, size, color], id) => {
   const cells = parse(pic);
   return { id, size, color, cells, w: Math.max(...cells.map(c => c[0])) + 1, h: Math.max(...cells.map(c => c[1])) + 1 };
@@ -84,21 +84,42 @@ const linePoints = n => 10 * n * (n + 1);
 // Gems ride inside a cell: 'bomb' clears the cells around it, 'bolt' clears its row and column.
 // They go off when their cell is cleared, and can set each other off.
 export const HOT = 5; // every fifth clear in a row earns a bomb
-/** Everything that goes when these lines clear. Returns { hit, fired, colors }, or null if no line is full. */
+export const CRASH = 3, MEGA = 4; // touching blocks of one color that explode, and that take their surroundings along
+/** Groups of touching blocks of one color, two blocks or more: [{ color, blocks, cells }]. */
+export function groups(grid) {
+  const seen = new Uint8Array(N * N), out = [];
+  for (let i = 0; i < N * N; i++) {
+    if (!grid[i] || seen[i]) continue;
+    const color = grid[i] % 8, cells = [i], ids = new Set(); seen[i] = 1;
+    for (const c of cells) {
+      ids.add(grid[c]);
+      const x = c % N, near = [x > 0 ? c - 1 : -1, x < N - 1 ? c + 1 : -1, c - N, c + N];
+      for (const j of near) if (j >= 0 && j < N * N && grid[j] && !seen[j] && grid[j] % 8 === color) { seen[j] = 1; cells.push(j); }
+    }
+    if (ids.size > 1) out.push({ color, blocks: ids.size, cells });
+  }
+  return out;
+}
+/** Everything that goes when lines clear or blocks crash. Returns { hit, fired, colors, crashes }, or null if nothing does. */
 export function blast(grid, gems, l = fullLines(grid)) {
-  if (!l.n) return null;
+  const crashes = groups(grid).filter(g => g.blocks >= CRASH);
+  if (!l.n && !crashes.length) return null;
   const hit = new Set(), queue = [], fired = [], colors = new Set();
   const add = (x, y, by) => { const i = y * N + x; if (x >= 0 && y >= 0 && x < N && y < N && grid[i] && !hit.has(i)) { hit.add(i); if (gems[i]) queue.push([i, by]); } };
   const all = Array.from({ length: N }, (_, k) => k);
   for (const y of l.rows) { if (all.every(x => grid[y * N + x] % 8 === grid[y * N] % 8)) colors.add(grid[y * N] % 8); for (const x of all) add(x, y, 0); }
   for (const x of l.cols) { if (all.every(y => grid[y * N + x] % 8 === grid[x] % 8)) colors.add(grid[x] % 8); for (const y of all) add(x, y, 0); }
   grid.forEach((v, i) => { if (v && colors.has(v % 8)) add(i % N, (i / N) | 0, 0); });
+  for (const g of crashes) {
+    for (const i of g.cells) add(i % N, (i / N) | 0, 0);
+    if (g.blocks >= MEGA) for (const i of g.cells) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) add(i % N + dx, ((i / N) | 0) + dy, 1);
+  }
   for (const [i, by] of queue) {
     const x = i % N, y = (i / N) | 0; fired.push({ i, kind: gems[i], by });
     if (gems[i] === 'bomb') { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4) add(x + dx, y + dy, by + 1); }
     else for (const k of all) { add(k, y, by + 1); add(x, k, by + 1); }
   }
-  return { hit, fired, colors: [...colors] };
+  return { hit, fired, colors: [...colors], crashes };
 }
 /** What dropping tray piece `slot` at x, y would clear, for the preview while dragging. */
 export function forecast(s, slot, x, y) {
@@ -124,17 +145,19 @@ function tuck(s) {
   return given;
 }
 /** Looks at everything one drop or tip did and hands out the rewards. */
-function reward(s, events) {
+function reward(s, events, longer) {
   const clears = events.filter(e => e.t === 'clear'), found = [];
   if (!clears.length) { const g = tuck(s); if (g.length) events.push({ t: 'gift', given: g }); return; }
   const most = Math.max(...clears.map(c => c.n));
   if (most === 2) found.push('double');
   if (most > 2) found.push('triple');
   if (clears.length > 1) found.push('chain');
+  const crash = Math.max(0, ...clears.flatMap(c => c.crashes.map(g => g.blocks)));
+  if (crash >= MEGA) found.push('mega'); else if (crash) found.push('crash');
   if (clears.some(c => c.colors.length)) found.push('color');
   if (clears.some(c => c.fired.some(f => f.by))) found.push('bang');
   if (clears.some(c => c.empty)) { found.push('clean'); bonusTip(s); }
-  if (s.streak % HOT === 0) { found.push('hot'); s.owed.push('bomb'); }
+  if (longer && s.streak % HOT === 0) { found.push('hot'); s.owed.push('bomb'); }
   if (most > 2 || clears.length > 1) s.owed.push('bolt'); else if (most === 2) s.owed.push('bomb');
   s.owed = s.owed.slice(0, 3);
   events.push({ t: 'gift', given: tuck(s), found });
@@ -149,7 +172,7 @@ function clear(s, chain, streak, tipped = false) {
   for (const i of b.hit) { s.grid[i] = 0; s.gems[i] = 0; }
   split(s);
   const empty = s.grid.every(v => !v), bang = b.fired.some(f => f.by) ? 2 : 1;
-  const points = (linePoints(l.n) + 5 * (cells.length - lineCells) + 100 * b.colors.length) * chain * streak * bang + (empty ? 300 : 0);
+  const points = (linePoints(l.n) + 5 * (cells.length - lineCells) + 100 * b.colors.length + b.crashes.reduce((a, g) => a + 10 * g.blocks * (g.blocks - 1), 0)) * chain * streak * bang + (empty ? 300 : 0);
   s.score += points; s.lines += l.n;
   // Only lines finished by placing blocks fill the meter. Otherwise tips would pay for more tips forever.
   let earned = 0;
@@ -160,7 +183,7 @@ function clear(s, chain, streak, tipped = false) {
       s.charge -= tipCost(s); s.earned++; s.tips++; earned++;
     }
   }
-  return { t: 'clear', ...l, cells, points, chain, streak, empty, earned, fired: b.fired, colors: b.colors, grid: s.grid.slice(), gems: s.gems.slice() };
+  return { t: 'clear', ...l, cells, points, chain, streak, empty, earned, fired: b.fired, colors: b.colors, crashes: b.crashes, grid: s.grid.slice(), gems: s.gems.slice() };
 }
 /** A block cut in two by a clear becomes two blocks. */
 function split(s) {
@@ -188,11 +211,12 @@ export function place(s, slot, x, y) {
   if (gem) s.gems[cells[gem.at]] = gem.kind;
   s.trayGems[slot] = null; s.tray[slot] = null; s.score += cells.length; s.turn++;
   const events = [{ t: 'place', cells, v, gems: s.gems.slice() }];
-  const c = clear(s, 1, s.streak + 1);
-  if (c) { s.streak++; s.miss = 0; events.push(c); } else if (s.streak && ++s.miss >= GRACE) { s.streak = 0; s.miss = 0; events.push({ t: 'cool' }); }
+  const c = clear(s, 1, s.streak + 1), before = s.streak;
+  if (c) events.push(c);
+  if (c?.n) { s.streak++; s.miss = 0; } else if (s.streak && ++s.miss >= GRACE) { s.streak = 0; s.miss = 0; events.push({ t: 'cool' }); }
   s.best = Math.max(s.best, s.streak);
   if (s.tray.every(p => p === null)) { deal(s); events.push({ t: 'deal', tray: s.tray.slice() }); }
-  reward(s, events);
+  reward(s, events, s.streak > before);
   return events;
 }
 
@@ -237,14 +261,15 @@ export function tip(s, dir) {
     if (!c) break;
     events.push(c);
   }
-  if (events.some(e => e.t === 'clear')) { s.streak++; s.miss = 0; s.best = Math.max(s.best, s.streak); }
-  reward(s, events);
+  const lined = events.some(e => e.n);
+  if (lined) { s.streak++; s.miss = 0; s.best = Math.max(s.best, s.streak); }
+  reward(s, events, lined);
   return events;
 }
 
 // ---- Dealing ----
-const WEIGHTS = [[10, 34, 44, 11, 1], [5, 24, 45, 21, 5], [3, 14, 41, 30, 12]]; // chance of each size class: at the start, after 90 lines, after 270
-export const hardness = s => (s.lines < 90 ? s.lines / 90 : Math.min(2, 1 + (s.lines - 90) / 180));
+const WEIGHTS = [[6, 25, 46, 20, 3], [2, 11, 38, 34, 15], [0, 4, 24, 42, 30]]; // chance of each size class: at the start, after 130 blocks, after 260
+export const hardness = s => Math.min(2, s.turn / 130);
 
 function draw(s, h) {
   const k = Math.min(1, Math.floor(h)), w = WEIGHTS[k].map((a, i) => a + (WEIGHTS[k + 1][i] - a) * (h - k)), sum = w.reduce((a, b) => a + b);
@@ -253,8 +278,8 @@ function draw(s, h) {
   const pool = SHAPES.filter(p => p.size === size);
   return pool[Math.floor(rand(s) * pool.length)].id;
 }
-/** Can these pieces all be placed, in some order, clearing lines on the way? Gives up after a while. */
-export function solvable(grid, ids, budget = { n: 1500 }) {
+/** Can these pieces all be placed, in some order, with everything that clears on the way? Gives up after a while. */
+export function solvable(grid, gems, ids, budget = { n: 1500 }) {
   if (!ids.length) return true;
   for (let k = 0; k < ids.length; k++) {
     if (ids.indexOf(ids[k]) < k) continue;
@@ -263,10 +288,10 @@ export function solvable(grid, ids, budget = { n: 1500 }) {
       if (!rest.length) return true;
       if (--budget.n < 0) return false;
       const g = grid.slice();
-      for (const [cx, cy] of shape.cells) g[(y + cy) * N + x + cx] = 1;
-      const l = fullLines(g);
-      if (l.n) for (let i = 0; i < N * N; i++) if (l.rows.includes((i / N) | 0) || l.cols.includes(i % N)) g[i] = 0;
-      if (solvable(g, rest, budget)) return true;
+      for (const [cx, cy] of shape.cells) g[(y + cy) * N + x + cx] = (1e6 + rest.length) * 8 + shape.color;
+      const b = blast(g, gems);
+      if (b) for (const i of b.hit) g[i] = 0;
+      if (solvable(g, b?.fired.length ? gems.map((v, i) => (b.hit.has(i) ? 0 : v)) : gems, rest, budget)) return true;
     }
   }
   return false;
@@ -276,8 +301,7 @@ const finishes = (grid, id) => spots(grid, SHAPES[id]).some(([x, y]) => preview(
 function deal(s) {
   const h = hardness(s);
   if (s.mode === 'daily') { // the same blocks for everyone, whatever is on their board
-    const turn = Math.min(2, s.turn / 150);
-    s.tray = Array.from({ length: SLOTS }, () => draw(s, turn));
+        s.tray = Array.from({ length: SLOTS }, () => draw(s, h));
     return;
   }
   // Endless never deals three blocks that can't all be placed. Early on it also likes to deal one that finishes a line.
@@ -285,13 +309,13 @@ function deal(s) {
   let ok = null;
   for (let k = 0; k < 24; k++) {
     const t = Array.from({ length: SLOTS }, () => draw(s, h));
-    if (!solvable(s.grid, t)) continue;
+    if (!solvable(s.grid, s.gems, t)) continue;
     ok = t;
     if (!kind || t.some(id => finishes(s.grid, id))) break;
   }
   for (let k = 0; !ok && k < 60; k++) { // a crowded board: fall back to small blocks
     const t = Array.from({ length: SLOTS }, () => Math.floor(rand(s) * (k < 40 ? 10 : 3)));
-    if (solvable(s.grid, t)) ok = t;
+    if (solvable(s.grid, s.gems, t)) ok = t;
   }
   s.tray = ok || [0, 0, 0];
 }

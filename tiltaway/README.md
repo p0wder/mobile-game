@@ -12,8 +12,9 @@ There is nothing to install and no build step. `www/` is plain HTML, CSS and Jav
 
 ## How it stays endless and fair
 
-- Endless never deals three blocks that can't all be placed. Bigger blocks come more often as you clear lines.
-- Only lines finished by placing blocks earn tilts, and each tilt costs two more lines than the last, so every game ends.
+- Endless never deals three blocks that can't all be placed. Bigger blocks come more often as you place more.
+- Three touching blocks of one color explode. Four or more take everything around them too.
+- Only lines finished by placing blocks earn tilts, and each tilt costs two more lines than the last. Blocks also get bigger as you go. Run `npm run simulate` after changing any of this.
 - Combos earn bombs and lightning. They are tucked into blocks already dealt, without using the dealer's random numbers.
 - The daily board deals everyone the same blocks.
 

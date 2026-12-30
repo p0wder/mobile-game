@@ -52,6 +52,7 @@ export function clear(step, lines) {
   buzz('leap', lines + step > 3 ? 2 : 1);
   if (playing) music.lift(Math.min(4, lines + step / 2));
 }
+export const pop = () => { tone('sine', 260, 45, 0.3, 0.45); tone('sawtooth', 200, 60, 0.12, 0.09); rush(0.22, 0.5, 1600, 200); buzz('leap', 2); };
 export const boom = delay => setTimeout(() => { tone('sine', 150, 34, 0.5, 0.55); tone('sawtooth', 90, 30, 0.22, 0.12); rush(0.4, 0.7, 900, 120); buzz('storm'); }, delay);
 export const zap = delay => setTimeout(() => { tone('sawtooth', 1900, 160, 0.24, 0.07); tone('square', 2600, 300, 0.16, 0.03); rush(0.22, 0.4, 2400, 5200); buzz('leap', 2); }, delay);
 export const gift = () => { [5, 8, 10, 12].forEach((n, i) => bell(n, 0.08, 0.3 + i * 0.06, 0.6)); };

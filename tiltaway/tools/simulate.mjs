@@ -1,6 +1,6 @@
 // Plays many games with simulated players, to check how long games last and how much tipping helps.
 //   node tools/simulate.mjs [games]
-import { newGame, place, tip, status, spots, slide, fullLines, canTip, SHAPES, DIRS, N } from '../www/js/core.js';
+import { newGame, place, tip, status, spots, slide, blast, moveGems, forecast, canTip, SHAPES, DIRS, N } from '../www/js/core.js';
 
 function mess(g) { // lower is tidier: edges between full and empty cells, plus holes
   let m = 0;
@@ -11,7 +11,6 @@ function mess(g) { // lower is tidier: edges between full and empty cells, plus 
   }
   return m;
 }
-function after(g) { const l = fullLines(g); if (l.n) for (let i = 0; i < N * N; i++) if (l.rows.includes((i / N) | 0) || l.cols.includes(i % N)) g[i] = 0; return l.n; }
 /** slip: how far off the best move a player strays. useTips: whether they tip at all. */
 function game(seed, slip, useTips) {
   const s = newGame(seed); let moves = 0, tips = 0, chains = 0, deep = 0; const found = {};
@@ -22,14 +21,15 @@ function game(seed, slip, useTips) {
     let best = null;
     s.tray.forEach((id, slot) => { if (id !== null) for (const [x, y] of spots(s.grid, SHAPES[id])) {
       const g = s.grid.slice(); for (const [cx, cy] of SHAPES[id].cells) g[(y + cy) * N + x + cx] = 1;
-      const n = after(g), v = mess(g) - n * 8 + Math.random() * slip;
+      const b = forecast(s, slot, x, y); if (b) for (const i of b.hit) g[i] = 0;
+      const v = mess(g) - (b ? 8 : 0) + Math.random() * slip;
       if (!best || v < best.v) best = { v, slot, x, y };
     } });
     const crowded = s.grid.filter(Boolean).length > 34;
     if (useTips && (!best || crowded)) {
       let bt = null;
       for (const d of Object.keys(DIRS)) if (canTip(s, d)) {
-        const g = s.grid.slice(); let n = 0, k; do { slide(g, d); k = after(g); n += k; } while (k);
+        const g = s.grid.slice(), gems = s.gems.slice(); let n = 0; for (;;) { moveGems(gems, slide(g, d)); const b = blast(g, gems); if (!b) break; n++; for (const i of b.hit) { g[i] = 0; gems[i] = 0; } }
         const v = mess(g) - n * 8; if (!bt || v < bt.v) bt = { v, d, n };
       }
       if (bt && (!best || bt.n > 0)) { const ev = tip(s, bt.d); note(ev); const c = ev.filter(e => e.t === 'clear').length; tips++; chains += c > 0; deep += c > 1; continue; }

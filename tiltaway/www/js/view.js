@@ -1,5 +1,5 @@
 // Draws the board, the waiting blocks and every animation on one canvas.
-import { N, SHAPES, DIRS, slide, fullLines, blast, moveGems } from './core.js';
+import { N, SHAPES, DIRS, slide, fullLines, blast, moveGems, groups, MEGA } from './core.js';
 import { layout } from './layout.js';
 import { shade } from './themes.js';
 
@@ -119,25 +119,29 @@ export class View {
       if (f.kind === 'bomb') this.fx.push({ kind: 'ring', x, y, at, dur: 460 });
       else this.fx.push({ kind: 'beam', row: y, hot: true, at, dur: 420 }, { kind: 'beam', col: x, hot: true, at, dur: 420 });
     }
+    const heart = g => [g.cells.reduce((a, i) => a + i % N, 0) / g.cells.length, g.cells.reduce((a, i) => a + ((i / N) | 0), 0) / g.cells.length];
+    const boomed = new Set(e.crashes.flatMap(g => g.cells));
+    for (const g of e.crashes) { const [x, y] = heart(g); this.fx.push({ kind: 'ring', x, y, at: now + 110, dur: g.blocks >= MEGA ? 620 : 380, big: g.blocks >= MEGA ? 1.7 : 0.9 }); }
     for (const k of e.colors) this.fx.push({ kind: 'wash', color: k, at: now, dur: 420 });
-    const mid = e.cols.length && !e.rows.length ? [e.cols[0], 3.5] : [3.5, e.rows[0] ?? 3.5];
+    const mid = !e.n && e.crashes.length ? heart(e.crashes[0]) : e.cols.length && !e.rows.length ? [e.cols[0], 3.5] : [3.5, e.rows[0] ?? 3.5];
     for (const [i, color] of e.cells) {
       this.grid[i] = 0;
       const x = i % N, y = (i / N) | 0, delay = 22 * (Math.abs(x - mid[0]) + Math.abs(y - mid[1]));
-      this.fx.push({ kind: 'cell', x, y, color, at: now + delay, dur: 260 });
-      if (!calm.matches) for (let k = 0; k < 3; k++) {
-        const a = Math.random() * 7, s = 1.2 + Math.random() * 2.6;
+      const hot = boomed.has(i);
+      this.fx.push({ kind: 'cell', x, y, color, hot, at: now + (hot ? 0 : delay), dur: hot ? 300 : 260 });
+      if (!calm.matches) for (let k = 0; k < (hot ? 6 : 3); k++) {
+        const a = Math.random() * 7, s = (hot ? 2.6 : 1.2) + Math.random() * (hot ? 4 : 2.6);
         this.fx.push({ kind: 'bit', x: x + 0.5, y: y + 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5, size: 0.1 + Math.random() * 0.13, color, at: now + delay, dur: 480 + Math.random() * 260 });
       }
     }
     this.grid = e.grid.slice(); this.gems = e.gems.slice(); // blocks that were cut in two are separate now
     for (const r of e.rows) this.fx.push({ kind: 'beam', row: r, at: now, dur: 300 });
     for (const c of e.cols) this.fx.push({ kind: 'beam', col: c, at: now, dur: 300 });
-    const word = e.empty ? 'Clean board!' : e.fired.some(f => f.by) ? 'Big bang ×2' : e.colors.length ? 'Color burst!' : e.chain > 1 ? `Chain ×${e.chain}` : e.n > 1 ? ['', '', 'Double', 'Triple', 'Quad'][e.n] || `${e.n} lines` : e.fired.length ? (e.fired[0].kind === 'bomb' ? 'Boom!' : 'Zap!') : e.streak > 1 ? `Streak ×${e.streak}` : '';
-    const cy = e.rows.length ? e.rows.reduce((a, b) => a + b) / e.rows.length + 0.5 : 4, cx = e.cols.length ? e.cols.reduce((a, b) => a + b) / e.cols.length + 0.5 : 4;
+    const word = e.empty ? 'Clean board!' : e.fired.some(f => f.by) ? 'Big bang ×2' : e.colors.length ? 'Color burst!' : e.crashes.some(g => g.blocks >= MEGA) ? 'Mega blast!' : e.chain > 1 ? `Chain ×${e.chain}` : e.n > 1 ? ['', '', 'Double', 'Triple', 'Quad'][e.n] || `${e.n} lines` : e.fired.length ? (e.fired[0].kind === 'bomb' ? 'Boom!' : 'Zap!') : e.crashes.length ? 'Kaboom!' : e.streak > 1 ? `Streak ×${e.streak}` : '';
+    const cy = e.rows.length ? e.rows.reduce((a, b) => a + b) / e.rows.length + 0.5 : e.n ? 4 : mid[1] + 0.5, cx = e.cols.length ? e.cols.reduce((a, b) => a + b) / e.cols.length + 0.5 : e.n ? 4 : mid[0] + 0.5;
     this.fx = this.fx.filter(f => f.kind !== 'text');
     this.fx.push({ kind: 'text', text: `+${e.points}`, word, x: Math.max(1.6, Math.min(6.4, cx)), y: Math.max(1.4, Math.min(6.8, cy)), at: now + 60, dur: word ? 1150 : 850 });
-    if (e.n + e.chain + e.fired.length > 2 && !calm.matches) this.shake = Math.min(1.4, 0.4 + 0.25 * (e.n + e.chain + e.fired.length));
+    if (e.n + e.chain + e.fired.length + e.crashes.length * 2 > 2 && !calm.matches) this.shake = Math.min(1.4, 0.4 + 0.25 * (e.n + e.chain + e.fired.length));
     this.wake();
   }
   async end() { this.greying = performance.now(); this.wake(); await wait(calm.matches ? 200 : 900); this.greying = 0; this.grey = 1; this.draw(performance.now()); }
@@ -155,7 +159,7 @@ export class View {
     c.fillStyle = th.cell; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { c.beginPath(); c.roundRect(x * u + 1.5, y * u + 1.5, u - 3, u - 3, u * 0.17); c.fill(); }
 
     // The lines a drop or a tip would finish
-    const g = this.drag?.spot, glow = g?.lines.n ? g.lines : this.peek?.ok && this.peek.lines.n ? this.peek.lines : null;
+    const g = this.drag?.spot, ahead = g || (this.peek?.ok ? this.peek : null), glow = ahead?.hit ? ahead.lines : null;
     const cells = this.cellsOf(this.grid).filter(p => !this.pops.has(p.y * N + p.x));
     if (this.sliding) {
       const q = Math.min(1, (t - this.sliding.at) / this.sliding.dur), e = q * q;
@@ -180,10 +184,11 @@ export class View {
       c.fillStyle = '#fff'; c.globalAlpha = 0.3 + 0.14 * Math.sin(t / 110);
       for (const r of glow.rows) { c.beginPath(); c.roundRect(0, r * u, N * u, u, u * 0.2); c.fill(); }
       for (const q of glow.cols) { c.beginPath(); c.roundRect(q * u, 0, u, N * u, u * 0.2); c.fill(); }
-      const hit = this.drag ? g.hit : this.peek.hit; // what bombs, bolts and colour bursts will take too
+      const { hit } = ahead; // what explosions and color bursts will take too
       if (hit) { c.globalAlpha = 0.9; c.strokeStyle = '#fff'; c.lineWidth = Math.max(2, u * 0.08); for (const i of hit) { const x = i % N, y = (i / N) | 0; if (!glow.rows.includes(y) && !glow.cols.includes(x)) { c.beginPath(); c.roundRect((x + 0.1) * u, (y + 0.1) * u, u * 0.8, u * 0.8, u * 0.17); c.stroke(); } } }
       c.globalAlpha = 1;
     }
+    if (!this.sliding && !this.peek?.ok && !this.drag) this.links(c, u);
     if (g) { c.globalAlpha = 0.5; paint(c, pieceCells(this.drag.id), u, th.blocks, g.x * u, g.y * u); this.pieceGem(c, this.drag, u, g.x * u, g.y * u); c.globalAlpha = 1; }
     if (this.greying || this.grey) { // the board fades from the bottom up when the game ends
       const q = this.grey || Math.min(1, (t - this.greying) / 800);
@@ -196,6 +201,19 @@ export class View {
     for (const f of this.fx) if (f.kind === 'fly' && t >= f.at) {
       const q = Math.min(1, (t - f.at) / f.dur), e = q * q * (3 - 2 * q), s = l.slots[f.slot], z = u * (1.7 - 0.8 * e), x0 = l.board.x + l.size / 2, y0 = l.board.y + l.size / 2;
       gemIcon(c, f.gem, x0 + (s.x + s.w / 2 - x0) * e - z / 2, y0 + (s.y + s.h / 2 - y0) * e - Math.sin(q * Math.PI) * u * 1.5 - z / 2, z);
+    }
+  }
+  /** A stud joins two touching blocks of one color: one more and they explode. */
+  links(c, u) {
+    for (const g of groups(this.grid)) {
+      const edges = new Map();
+      for (const i of g.cells) for (const j of [i % N < N - 1 ? i + 1 : -1, i + N]) if (j >= 0 && g.cells.includes(j) && this.grid[j] !== this.grid[i]) { const k = [this.grid[i], this.grid[j]].sort().join(); edges.set(k, [...(edges.get(k) || []), [i, j]]); }
+      for (const list of edges.values()) {
+        const [i, j] = list[list.length >> 1], x = ((i % N) + (j % N) + 1) / 2 * u, y = (((i / N) | 0) + ((j / N) | 0) + 1) / 2 * u;
+        c.fillStyle = '#26181c'; c.beginPath(); c.arc(x, y, u * 0.19, 0, 7); c.fill(); c.fillStyle = '#ffe14d'; c.beginPath();
+        for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, R = u * (k % 2 ? 0.065 : 0.15); c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * R, y + Math.sin(a) * R); }
+        c.fill();
+      }
     }
   }
   placed(gems) { return gems.map((k, i) => k && [k, i % N, (i / N) | 0]); }
@@ -233,9 +251,9 @@ export class View {
     const th = this.t;
     for (const f of this.fx) {
       const q = (t - f.at) / f.dur; if (q < 0) { if (f.kind === 'cell') paint(c, [{ x: f.x, y: f.y, v: 1, color: f.color }], u, th.blocks); continue; }
-      if (f.kind === 'cell') { const s = 1 - q * q; c.save(); c.translate((f.x + 0.5) * u, (f.y + 0.5) * u); c.rotate(q * 0.7); c.scale(s, s); c.fillStyle = shade(th.blocks[f.color], 0.55 * (1 - q)); c.beginPath(); c.roundRect(-u * 0.46, -u * 0.46, u * 0.92, u * 0.92, u * 0.2); c.fill(); c.restore(); }
+      if (f.kind === 'cell') { const s = f.hot ? (q < 0.4 ? 1 + q * 0.6 : 1.24 * (1 - (q - 0.4) / 0.6)) : 1 - q * q; c.save(); c.translate((f.x + 0.5) * u, (f.y + 0.5) * u); c.rotate(q * 0.7); c.scale(s, s); c.fillStyle = f.hot && q < 0.45 ? '#fff' : shade(th.blocks[f.color], 0.55 * (1 - q)); c.beginPath(); c.roundRect(-u * 0.46, -u * 0.46, u * 0.92, u * 0.92, u * 0.2); c.fill(); c.restore(); }
       if (f.kind === 'bit') { const s = f.dur / 1000 * q, z = f.size * u * (1 - q); c.fillStyle = th.blocks[f.color]; c.fillRect((f.x + f.vx * s * 2) * u - z / 2, (f.y + f.vy * s * 2 + 9 * s * s) * u - z / 2, z, z); }
-      if (f.kind === 'ring') { c.globalAlpha = 1 - q; c.fillStyle = q < 0.25 ? '#fff' : '#ffb13d'; const R = u * (0.6 + 2.7 * Math.sqrt(q)); c.beginPath(); c.arc((f.x + 0.5) * u, (f.y + 0.5) * u, R, 0, 7); c.arc((f.x + 0.5) * u, (f.y + 0.5) * u, R * Math.min(0.96, q * 1.3), 0, 7, true); c.fill(); c.globalAlpha = 1; }
+      if (f.kind === 'ring') { c.globalAlpha = 1 - q; c.fillStyle = q < 0.25 ? '#fff' : '#ffb13d'; const R = u * (0.6 + 2.7 * Math.sqrt(q)) * (f.big || 1); c.beginPath(); c.arc((f.x + 0.5) * u, (f.y + 0.5) * u, R, 0, Math.PI * 2); c.arc((f.x + 0.5) * u, (f.y + 0.5) * u, R * Math.min(0.96, q * 1.3), Math.PI * 2, 0, true); c.fill(); c.globalAlpha = 1; }
       if (f.kind === 'wash') { c.globalAlpha = 0.55 * (1 - q); c.fillStyle = th.blocks[f.color]; c.fillRect(0, 0, N * u, N * u); c.globalAlpha = 1; }
       if (f.kind === 'beam') { c.globalAlpha = (f.hot ? 1 : 0.75) * (1 - q); c.fillStyle = f.hot ? '#ffe14d' : '#fff'; const w = u * (1 - q * 0.8), o = (u - w) / 2; if (f.row !== undefined) c.fillRect(0, f.row * u + o, N * u, w); else c.fillRect(f.col * u + o, 0, w, N * u); c.globalAlpha = 1; }
     }

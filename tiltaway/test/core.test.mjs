@@ -96,3 +96,22 @@ test('two lines at once earn a bomb, which rides in a waiting block and then sli
   s.tips = 1; G.tip(s, 'down'); assert.equal(s.gems[i], 0); assert.equal(s.gems[i + 32], 'bomb');
 });
 test('games saved before combos still load', () => { const s = G.newGame(3); delete s.gems; delete s.trayGems; delete s.owed; G.upgrade(s); assert.ok(G.place(s, 0, 0, 0)); });
+
+test('three touching blocks of one color explode, two do not, and different colors do not', () => {
+  const g = Array(64).fill(0); g[0] = 11 * 8 + 1; g[9] = 12 * 8 + 1; g[2] = 13 * 8 + 5;
+  const two = { ...game(blank), grid: g.slice(), tray: [0, 0, 0] }; two.grid[9] = 0;
+  assert.ok(!G.place(two, 0, 1, 0).some(e => e.t === 'clear'));
+  const s = { ...game(blank), grid: g.slice(), tray: [0, 9, 9] }, ev = G.place(s, 0, 1, 0);
+  assert.equal(ev[1].crashes[0].blocks, 3); assert.deepEqual(filled(s.grid), [2]);
+  assert.equal(s.streak, 0); assert.equal(s.charge, 0); assert.ok(ev.at(-1).found.includes('crash'));
+});
+test('four take everything around them, and set off bombs', () => {
+  const g = Array(64).fill(0); [[0, 1], [2, 1], [9, 1], [11, 5], [32, 5], [60, 5]].forEach(([i, k], n) => { g[i] = (20 + n) * 8 + k; });
+  const s = { ...game(blank), grid: g, tray: [0, 0, 0], gems: gem(11, 'bolt') }; g[59] = 50 * 8 + 6;
+  const ev = G.place(s, 0, 1, 0); assert.deepEqual(filled(s.grid), [32, 60]);
+  assert.ok(ev.at(-1).found.includes('mega') && ev.at(-1).found.includes('bang'));
+});
+test('tilting matching blocks together explodes them', () => {
+  const g = Array(64).fill(0); g[56] = 11 * 8 + 1; g[59] = 12 * 8 + 1; g[63] = 13 * 8 + 1;
+  const s = { ...game(blank), grid: g }; assert.ok(G.tip(s, 'left')); assert.ok(s.grid.every(v => !v));
+});

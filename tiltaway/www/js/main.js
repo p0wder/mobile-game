@@ -100,7 +100,7 @@ function onEvent(e) {
   if (e.t === 'slide') sfx.slide();
   if (e.t === 'bump') sfx.bump();
   if (e.t === 'gift') { if (e.given.length) sfx.gift(); if (e.found?.includes('clean')) sfx.earned(); view.trayGems = s.trayGems.slice(); }
-  if (e.t === 'clear') { e.fired.forEach(f => (f.kind === 'bomb' ? sfx.boom : sfx.zap)(f.by * 90)); if (e.colors.length) sfx.zap(0); sfx.clear(e.streak + e.chain - 2, e.n); if (e.earned) { sfx.earned(); $('tipBox').classList.remove('new'); void $('tipBox').offsetWidth; $('tipBox').classList.add('new'); } }
+  if (e.t === 'clear') { e.fired.forEach(f => (f.kind === 'bomb' ? sfx.boom : sfx.zap)(f.by * 90)); for (const g of e.crashes) g.blocks >= G.MEGA ? sfx.boom(60) : sfx.pop(); if (e.colors.length) sfx.zap(0); if (e.n) sfx.clear(e.streak + e.chain - 2, e.n); if (e.earned) { sfx.earned(); $('tipBox').classList.remove('new'); void $('tipBox').offsetWidth; $('tipBox').classList.add('new'); } }
 }
 function tally(events) { for (const e of events) for (const k of e.found || []) save.combos[k] = (save.combos[k] || 0) + 1; const n = events.reduce((a, e) => a + (e.t === 'clear' ? e.n : 0), 0); save.lines += n; return n; }
 
@@ -153,6 +153,7 @@ function check(cleared = 0, tipped = false) {
   if (st === 'over') { say(''); return finish(); }
   if (tipped && s.turn < 3) return say('Finish lines to earn more tilts. Save them for a tight spot.');
   if (gift) { say(gift); gift = ''; return; }
+  if (!save.combos.crash && !save.combos.mega && G.groups(s.grid).length) return say('Two matching blocks touch. Add a third to blow them up!');
   const left = G.HOT - s.streak % G.HOT;
   say(s.streak > 1 && left <= 3 ? `Hot streak! ${left} more clear${left === 1 ? '' : 's'} for a bomb.` : '');
 }
@@ -192,7 +193,7 @@ function settings() {
   const list = [['sound', 'Sound'], ['music', 'Music'], ['buzz', 'Vibration']].map(([k, name]) => row(name, save[k] ? 'On' : 'Off', save[k], () => { save[k] = !save[k]; commit(); sfx.setAudio(save); sfx.tap(); settings(); }));
   sheet({ title: 'Settings', list, close: home, actions: [['How to play', help, 'plain'], ['Done', home, 'big']] });
 }
-const help = () => sheet({ title: 'How to play', close: home, text: 'Drag blocks onto the board. Fill a whole row or column to clear it.\n\nSwipe the board to tilt it: every block slides that way, and any line that fills up clears. Hold your swipe to see where things will land.\n\nCombos earn bombs and lightning, which ride inside your blocks and go off when their line clears.\n\nLines you finish by placing blocks earn more tilts. The game ends when nothing fits and no tilt can help.', actions: [['Got it', home, 'big']] });
+const help = () => sheet({ title: 'How to play', close: home, text: 'Drag blocks onto the board. Fill a whole row or column to clear it. Get three blocks of one color touching and they explode. A star marks two that are ready.\n\nSwipe the board to tilt it: every block slides that way, and any lines or matches it makes go off. Hold your swipe to see where things will land.\n\nCombos earn bombs and lightning, which ride inside your blocks and go off when their line clears.\n\nLines you finish by placing blocks earn more tilts. The game ends when nothing fits and no tilt can help.', actions: [['Got it', home, 'big']] });
 function looks() {
   const list = THEMES.map(t => {
     const open = save.lines >= t.lines;
@@ -206,7 +207,7 @@ function looks() {
 function book() {
   const list = COMBOS.map(k => {
     const el = document.createElement('div'), n = save.combos[k.id] || 0; el.className = 'combo'; el.innerHTML = `<canvas width="132" height="132"></canvas><div><b>${k.name}</b><span>${k.how}. ${k.earns}.</span></div><i>${n ? '×' + num(n) : 'New'}</i>`;
-    const c = el.firstChild.getContext('2d'), th = theme(), u = 60, base = k.gem ? [[0, 0, 2]] : { color: [[0, 0, 5], [1, 0, 5], [0, 1, 5], [1, 1, 5]], bang: [[0, 0, 2], [1, 1, 3]], clean: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]] }[k.id];
+    const c = el.firstChild.getContext('2d'), th = theme(), u = 60, base = k.gem ? [] : { crash: [[0, 0, 2], [1, 0, 2], [0, 1, 2]], mega: [[0, 0, 7], [1, 0, 7], [0, 1, 7], [1, 1, 7]], color: [[0, 0, 5], [1, 0, 5], [0, 1, 5], [1, 1, 5]], bang: [[0, 0, 2], [1, 1, 3]], clean: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]] }[k.id];
     if (k.gem) { paint(c, [{ x: 0, y: 0, v: 1, color: k.gem === 'bomb' ? 2 : 6 }], 120, th.blocks, 6, 6); gemIcon(c, k.gem, 6, 6, 120); }
     else if (k.id === 'clean') { c.fillStyle = th.cell; for (const [x, y] of base) { c.beginPath(); c.roundRect(8 + x * u, 8 + y * u, u - 6, u - 6, 11); c.fill(); } } else {
       paint(c, base.map(([x, y, color], v) => ({ x, y, v: v + 1, color })), u, th.blocks, 6, 6);
@@ -233,7 +234,7 @@ function carry(x, y) {
   const d = view.drag, u = view.l.cell, p = G.SHAPES[d.id];
   d.px = x - p.w * u / 2; d.py = y - p.h * u - hold.up; // held above the finger, so it stays in sight
   const was = d.spot; d.spot = aim(d.px, d.py, d.id);
-  if (d.spot?.lines.n && (d.spot.x !== was?.x || d.spot.y !== was?.y)) sfx.tap();
+  if (d.spot?.hit && (d.spot.x !== was?.x || d.spot.y !== was?.y)) sfx.tap();
 }
 $('board').addEventListener('pointerdown', e => {
   if (hold || busy || !e.isPrimary) return;
