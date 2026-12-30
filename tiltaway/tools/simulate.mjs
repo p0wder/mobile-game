@@ -14,7 +14,8 @@ function mess(g) { // lower is tidier: edges between full and empty cells, plus 
 function after(g) { const l = fullLines(g); if (l.n) for (let i = 0; i < N * N; i++) if (l.rows.includes((i / N) | 0) || l.cols.includes(i % N)) g[i] = 0; return l.n; }
 /** slip: how far off the best move a player strays. useTips: whether they tip at all. */
 function game(seed, slip, useTips) {
-  const s = newGame(seed); let moves = 0, tips = 0, chains = 0, deep = 0;
+  const s = newGame(seed); let moves = 0, tips = 0, chains = 0, deep = 0; const found = {};
+  const note = ev => ev.forEach(e => e.found?.forEach(k => { found[k] = (found[k] || 0) + 1; }));
   for (; moves < 900;) {
     const st = status(s);
     if (st === 'over') break;
@@ -31,16 +32,18 @@ function game(seed, slip, useTips) {
         const g = s.grid.slice(); let n = 0, k; do { slide(g, d); k = after(g); n += k; } while (k);
         const v = mess(g) - n * 8; if (!bt || v < bt.v) bt = { v, d, n };
       }
-      if (bt && (!best || bt.n > 0)) { const c = tip(s, bt.d).filter(e => e.t === 'clear').length; tips++; chains += c > 0; deep += c > 1; continue; }
+      if (bt && (!best || bt.n > 0)) { const ev = tip(s, bt.d); note(ev); const c = ev.filter(e => e.t === 'clear').length; tips++; chains += c > 0; deep += c > 1; continue; }
     }
     if (!best) break;
-    place(s, best.slot, best.x, best.y); moves++;
+    note(place(s, best.slot, best.x, best.y)); moves++;
   }
-  return { moves, lines: s.lines, score: s.score, tips, chains, deep };
+  return { moves, lines: s.lines, score: s.score, tips, chains, deep, found };
 }
 const n = +process.argv[2] || 200, q = (a, p) => a.sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
-for (const [name, slip] of [['careless', 22], ['casual', 12], ['careful', 4]]) for (const useTips of [false, true]) {
+for (const [name, slip] of [['careless', 22], ['casual', 12], ['careful', 4]].filter(p => !process.argv[3] || p[0] === process.argv[3])) for (const useTips of [false, true]) {
   const r = Array.from({ length: n }, (_, i) => game(i * 7919 + 1, slip, useTips));
   const c = k => r.map(g => g[k]), sum = k => c(k).reduce((a, b) => a + b, 0);
   console.log(`${name.padEnd(9)} ${useTips ? 'tipping   ' : 'no tipping'} blocks placed ${[0.1, 0.5, 0.9].map(p => q(c('moves'), p)).join(' / ')}  score ${q(c('score'), 0.5)}  tips ${(sum('tips') / n).toFixed(1)}  tips that clear ${Math.round(100 * sum('chains') / (sum('tips') || 1))}%  chains ${Math.round(100 * sum('deep') / (sum('tips') || 1))}%`);
+  const all = {}; for (const g of r) for (const k in g.found) all[k] = (all[k] || 0) + g.found[k];
+  console.log('          combos per game: ' + Object.entries(all).map(([k, v]) => `${k} ${(v / n).toFixed(1)}`).join(', '));
 }

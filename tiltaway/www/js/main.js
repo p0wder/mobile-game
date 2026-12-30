@@ -1,6 +1,7 @@
 // Screens, touch controls, scoring display and sheets.
 import * as G from './core.js';
-import { View, paint } from './view.js';
+import { View, paint, gemIcon } from './view.js';
+import { COMBOS } from './combos.js';
 import { THEMES, themeById } from './themes.js';
 import { save, commit, day, daySeed, dayStreak } from './store.js';
 import { getFold, watchFold } from './screen.js';
@@ -57,15 +58,16 @@ function home() {
   document.body.dataset.screen = 'home';
   $('playBtn').textContent = save.runs.endless ? `Keep going: ${num(save.runs.endless.score)}` : 'Play';
   const n = dayStreak(), done = save.daily.day === day();
-  $('dailyNote').textContent = done ? `Today’s best ${num(save.daily.best)}` : n ? `${n}-day streak` : 'Same blocks for all';
+  $('dailyNote').textContent = done ? `Best ${num(save.daily.best)}` : n ? `${n}-day streak` : 'New today';
   const next = THEMES.find(t => t.lines > save.lines);
-  $('looksNote').textContent = next ? `${next.name} in ${next.lines - save.lines} lines` : 'All six open';
+  $('looksNote').textContent = next ? `${next.name} in ${next.lines - save.lines}` : 'All open';
+  $('bookNote').textContent = `${COMBOS.filter(c => save.combos[c.id]).length} of ${COMBOS.length} found`;
 }
 
 // ---- A game ----
 function start(mode, fresh = false) {
   const kept = save.runs[mode];
-  if (kept && !fresh && (mode !== 'daily' || kept.day === day())) s = structuredClone(kept);
+  if (kept && !fresh && (mode !== 'daily' || kept.day === day())) s = G.upgrade(structuredClone(kept));
   else if (mode === 'daily') { s = G.newGame(daySeed(), 'daily'); s.day = day(); }
   else s = save.taught ? G.newGame((Math.random() * 2 ** 32) | 0) : G.firstGame((Math.random() * 2 ** 32) | 0);
   lesson = mode === 'endless' && !save.taught ? (s.turn ? 0 : 1) : 0;
@@ -88,7 +90,7 @@ function hud() {
   const need = G.tipCost(s), full = s.tips >= G.MAX_TIPS;
   $('tipBar').firstElementChild.style.width = `${full ? 100 : 100 * s.charge / need}%`;
   $('tipNote').textContent = full ? 'Tilts full' : `Tilt in ${need - s.charge} line${need - s.charge === 1 ? '' : 's'}`;
-  view.tips = s.tips; view.dead = s.tray.map(id => id !== null && !G.spots(s.grid, G.SHAPES[id]).length);
+  view.trayGems = s.trayGems.slice(); view.tips = s.tips; view.dead = s.tray.map(id => id !== null && !G.spots(s.grid, G.SHAPES[id]).length);
 }
 const say = t => { $('say').textContent = t; };
 const LESSONS = ['', 'Drag the small block into the gap to finish the row.', 'Now swipe down on the board. Everything slides!'];
@@ -97,9 +99,19 @@ function onEvent(e) {
   if (e.t === 'place') sfx.drop();
   if (e.t === 'slide') sfx.slide();
   if (e.t === 'bump') sfx.bump();
-  if (e.t === 'clear') { sfx.clear(e.streak + e.chain - 2, e.n); if (e.earned) { sfx.earned(); $('tipBox').classList.remove('new'); void $('tipBox').offsetWidth; $('tipBox').classList.add('new'); } }
+  if (e.t === 'gift') { if (e.given.length) sfx.gift(); if (e.found?.includes('clean')) sfx.earned(); view.trayGems = s.trayGems.slice(); }
+  if (e.t === 'clear') { e.fired.forEach(f => (f.kind === 'bomb' ? sfx.boom : sfx.zap)(f.by * 90)); if (e.colors.length) sfx.zap(0); sfx.clear(e.streak + e.chain - 2, e.n); if (e.earned) { sfx.earned(); $('tipBox').classList.remove('new'); void $('tipBox').offsetWidth; $('tipBox').classList.add('new'); } }
 }
-function tally(events) { const n = events.reduce((a, e) => a + (e.t === 'clear' ? e.n : 0), 0); save.lines += n; return n; }
+function tally(events) { for (const e of events) for (const k of e.found || []) save.combos[k] = (save.combos[k] || 0) + 1; const n = events.reduce((a, e) => a + (e.t === 'clear' ? e.n : 0), 0); save.lines += n; return n; }
+
+/** One line about what a combo just earned. */
+let gift = '';
+function news(events) {
+  const g = events.find(e => e.t === 'gift'); gift = '';
+  if (!g) return;
+  const c = COMBOS.find(c => g.found?.includes(c.id) && c.gem), kinds = new Set(g.given.map(x => x.kind));
+  if (kinds.size && c) gift = `${c.name}! ${kinds.has('bolt') ? 'Lightning' : 'A bomb'} is in one of your blocks.`;
+}
 
 function drop(slot, x, y) {
   const events = G.place(s, slot, x, y);
@@ -108,6 +120,7 @@ function drop(slot, x, y) {
   const n = tally(events);
   view.play(events, onEvent).then(settle);
   if (lesson === 1 && n) lesson = 2;
+  news(events);
   if (!beaten && record() && s.score > record()) { beaten = true; sfx.best(); }
   keep(); hud(); check(n);
   return true;
@@ -127,10 +140,10 @@ async function doTip(dir) {
   busy = false; settle();
   const n = events.filter(e => e.t === 'clear').length;
   if (lesson) { lesson = 0; save.taught = true; commit(); }
-  hud(); check(n, true);
+  news(events); hud(); check(n, true);
 }
 /** Makes the picture match the rules exactly once an animation ends. */
-function settle() { if (!busy && s) { view.grid = s.grid.slice(); view.wake(); } }
+function settle() { if (!busy && s) { view.grid = s.grid.slice(); view.gems = s.gems.slice(); view.wake(); } }
 
 function check(cleared = 0, tipped = false) {
   const st = G.status(s);
@@ -139,7 +152,9 @@ function check(cleared = 0, tipped = false) {
   if (st === 'tip') return say('No room! Tilt the board to make some.');
   if (st === 'over') { say(''); return finish(); }
   if (tipped && s.turn < 3) return say('Finish lines to earn more tilts. Save them for a tight spot.');
-  if (cleared || s.turn > 2) say('');
+  if (gift) { say(gift); gift = ''; return; }
+  const left = G.HOT - s.streak % G.HOT;
+  say(s.streak > 1 && left <= 3 ? `Hot streak! ${left} more clear${left === 1 ? '' : 's'} for a bomb.` : '');
 }
 async function finish() {
   busy = true; const run = s;
@@ -157,7 +172,7 @@ async function finish() {
     title: first && r ? 'New best!' : s.mode === 'daily' ? 'Daily board done' : 'No more room', big: num(s.score),
     text: `${s.lines} lines cleared, best streak ${s.best}` + (first ? '' : `\n${num(r - s.score)} short of your best`),
     actions: [
-      ...(second ? [['One more chance', () => { G.revive(s); keep(); busy = false; view.set(s, theme()); hud(); say('Three small blocks and a full set of tilts.'); }, 'big']] : []),
+      ...(second ? [['One more chance', () => { G.revive(s); keep(); busy = false; view.set(s, theme()); hud(); say('Three small blocks, a bomb and a full set of tilts.'); }, 'big']] : []),
       [second ? 'Start over' : 'Play again', () => { save.games++; start(s.mode, true); keep(); }, second ? 'plain' : 'big'],
       ['Home', () => { save.runs[s.mode] = null; commit(); home(); }, 'plain'],
     ],
@@ -177,7 +192,7 @@ function settings() {
   const list = [['sound', 'Sound'], ['music', 'Music'], ['buzz', 'Vibration']].map(([k, name]) => row(name, save[k] ? 'On' : 'Off', save[k], () => { save[k] = !save[k]; commit(); sfx.setAudio(save); sfx.tap(); settings(); }));
   sheet({ title: 'Settings', list, close: home, actions: [['How to play', help, 'plain'], ['Done', home, 'big']] });
 }
-const help = () => sheet({ title: 'How to play', close: home, text: 'Drag blocks onto the board. Fill a whole row or column to clear it.\n\nSwipe the board to tilt it: every block slides that way, and any line that fills up clears. Hold your swipe to see where things will land.\n\nLines you finish by placing blocks earn more tilts. The game ends when nothing fits and no tilt can help.', actions: [['Got it', home, 'big']] });
+const help = () => sheet({ title: 'How to play', close: home, text: 'Drag blocks onto the board. Fill a whole row or column to clear it.\n\nSwipe the board to tilt it: every block slides that way, and any line that fills up clears. Hold your swipe to see where things will land.\n\nCombos earn bombs and lightning, which ride inside your blocks and go off when their line clears.\n\nLines you finish by placing blocks earn more tilts. The game ends when nothing fits and no tilt can help.', actions: [['Got it', home, 'big']] });
 function looks() {
   const list = THEMES.map(t => {
     const open = save.lines >= t.lines;
@@ -187,6 +202,19 @@ function looks() {
     b.prepend(em, t.name); return b;
   });
   sheet({ title: 'Looks', text: `Every line you clear counts. You’re at ${num(save.lines)}.`, list, close: home, actions: [['Done', home, 'big']] });
+}
+function book() {
+  const list = COMBOS.map(k => {
+    const el = document.createElement('div'), n = save.combos[k.id] || 0; el.className = 'combo'; el.innerHTML = `<canvas width="132" height="132"></canvas><div><b>${k.name}</b><span>${k.how}. ${k.earns}.</span></div><i>${n ? '×' + num(n) : 'New'}</i>`;
+    const c = el.firstChild.getContext('2d'), th = theme(), u = 60, base = k.gem ? [[0, 0, 2]] : { color: [[0, 0, 5], [1, 0, 5], [0, 1, 5], [1, 1, 5]], bang: [[0, 0, 2], [1, 1, 3]], clean: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]] }[k.id];
+    if (k.gem) { paint(c, [{ x: 0, y: 0, v: 1, color: k.gem === 'bomb' ? 2 : 6 }], 120, th.blocks, 6, 6); gemIcon(c, k.gem, 6, 6, 120); }
+    else if (k.id === 'clean') { c.fillStyle = th.cell; for (const [x, y] of base) { c.beginPath(); c.roundRect(8 + x * u, 8 + y * u, u - 6, u - 6, 11); c.fill(); } } else {
+      paint(c, base.map(([x, y, color], v) => ({ x, y, v: v + 1, color })), u, th.blocks, 6, 6);
+      if (k.id === 'bang') { gemIcon(c, 'bomb', 6, 6, u); gemIcon(c, 'bolt', 6 + u, 6 + u, u); }
+    }
+    return el;
+  });
+  sheet({ title: 'Combos', list, close: home, actions: [['Done', home, 'big']] });
 }
 $('sheet').onclick = e => { if (e.target === $('sheet') && closable) { const c = closable; $('sheet').hidden = true; c(); } };
 
@@ -199,7 +227,7 @@ function aim(px, py, id) { // nearest place this block fits, within most of a ce
   for (let y = Math.floor(fy); y <= Math.floor(fy) + 1; y++) for (let x = Math.floor(fx); x <= Math.floor(fx) + 1; x++) {
     const d = Math.hypot(x - fx, y - fy); if (d < 0.95 && (!best || d < best.d) && G.fits(s.grid, p, x, y)) best = { x, y, d };
   }
-  return best && { ...best, lines: G.preview(s.grid, p, best.x, best.y) };
+  return best && { ...best, lines: G.preview(s.grid, p, best.x, best.y), hit: G.forecast(s, view.drag.slot, best.x, best.y)?.hit };
 }
 function carry(x, y) {
   const d = view.drag, u = view.l.cell, p = G.SHAPES[d.id];
@@ -251,7 +279,7 @@ addEventListener('keydown', e => {
   if (document.body.dataset.screen !== 'game' || busy || hold) return;
   const dir = ARROWS[e.key], slot = '123'.indexOf(e.key);
   if (dir && e.shiftKey) { e.preventDefault(); if (lesson !== 1) doTip(dir); return; }
-  const put = (x, y) => { const p = G.SHAPES[s.tray[view.pick]], { board: b, cell: u } = view.l; view.kb = [Math.max(0, Math.min(8 - p.w, x)), Math.max(0, Math.min(8 - p.h, y))]; const [kx, ky] = view.kb; view.drag = { slot: view.pick, id: p.id, px: b.x + kx * u, py: b.y + ky * u - u * 0.15, spot: G.fits(s.grid, p, kx, ky) ? { x: kx, y: ky, lines: G.preview(s.grid, p, kx, ky) } : null }; view.wake(); };
+  const put = (x, y) => { const p = G.SHAPES[s.tray[view.pick]], { board: b, cell: u } = view.l; view.kb = [Math.max(0, Math.min(8 - p.w, x)), Math.max(0, Math.min(8 - p.h, y))]; const [kx, ky] = view.kb; view.drag = { slot: view.pick, id: p.id, px: b.x + kx * u, py: b.y + ky * u - u * 0.15, spot: G.fits(s.grid, p, kx, ky) ? { x: kx, y: ky, lines: G.preview(s.grid, p, kx, ky), hit: G.forecast(s, view.pick, kx, ky)?.hit } : null }; view.wake(); };
   if (slot >= 0 && e.key && s.tray[slot] != null && lesson !== 2) { view.pick = slot; put(3, 3); }
   else if (dir && view.pick !== undefined && view.drag) { e.preventDefault(); put(view.kb[0] + G.DIRS[dir][0], view.kb[1] + G.DIRS[dir][1]); }
   else if (e.key === 'Enter' && view.drag) { e.preventDefault(); const d = view.drag; if (d.spot) { view.drag = null; view.pick = undefined; drop(d.slot, d.spot.x, d.spot.y); } else sfx.nope(); }
@@ -261,6 +289,7 @@ addEventListener('keydown', e => {
 // ---- Buttons, size, start ----
 $('playBtn').onclick = () => { sfx.tap(); start('endless'); };
 $('dailyBtn').onclick = () => { sfx.tap(); start('daily'); };
+$('bookBtn').onclick = () => { sfx.tap(); book(); };
 $('looksBtn').onclick = () => { sfx.tap(); looks(); };
 $('setBtn').onclick = () => { sfx.tap(); settings(); };
 $('back').onclick = () => { sfx.tap(); home(); };

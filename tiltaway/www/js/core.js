@@ -34,9 +34,13 @@ function rand(s) {
 
 export function newGame(seed, mode = 'endless') {
   const s = { mode, seed: seed | 0, grid: Array(N * N).fill(0), next: 1, tray: [], score: 0, lines: 0, streak: 0, miss: 0, charge: 0, earned: 0, tips: 1, best: 0, revived: false, turn: 0 };
+  upgrade(s);
   deal(s);
   return s;
 }
+
+/** Adds what games saved by an older version lack. */
+export function upgrade(s) { s.gems ??= Array(N * N).fill(0); s.trayGems ??= [null, null, null]; s.owed ??= []; return s; }
 
 /** The first game anyone plays: one drop finishes a row, then one tip down shows the trick. */
 export function firstGame(seed) {
@@ -76,15 +80,76 @@ export function preview(grid, shape, x, y) {
 }
 const linePoints = n => 10 * n * (n + 1);
 
+// ---- Combos ----
+// Gems ride inside a cell: 'bomb' clears the cells around it, 'bolt' clears its row and column.
+// They go off when their cell is cleared, and can set each other off.
+export const HOT = 5; // every fifth clear in a row earns a bomb
+/** Everything that goes when these lines clear. Returns { hit, fired, colors }, or null if no line is full. */
+export function blast(grid, gems, l = fullLines(grid)) {
+  if (!l.n) return null;
+  const hit = new Set(), queue = [], fired = [], colors = new Set();
+  const add = (x, y, by) => { const i = y * N + x; if (x >= 0 && y >= 0 && x < N && y < N && grid[i] && !hit.has(i)) { hit.add(i); if (gems[i]) queue.push([i, by]); } };
+  const all = Array.from({ length: N }, (_, k) => k);
+  for (const y of l.rows) { if (all.every(x => grid[y * N + x] % 8 === grid[y * N] % 8)) colors.add(grid[y * N] % 8); for (const x of all) add(x, y, 0); }
+  for (const x of l.cols) { if (all.every(y => grid[y * N + x] % 8 === grid[x] % 8)) colors.add(grid[x] % 8); for (const y of all) add(x, y, 0); }
+  grid.forEach((v, i) => { if (v && colors.has(v % 8)) add(i % N, (i / N) | 0, 0); });
+  for (const [i, by] of queue) {
+    const x = i % N, y = (i / N) | 0; fired.push({ i, kind: gems[i], by });
+    if (gems[i] === 'bomb') { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 4) add(x + dx, y + dy, by + 1); }
+    else for (const k of all) { add(k, y, by + 1); add(x, k, by + 1); }
+  }
+  return { hit, fired, colors: [...colors] };
+}
+/** What dropping tray piece `slot` at x, y would clear, for the preview while dragging. */
+export function forecast(s, slot, x, y) {
+  const g = s.grid.slice(), gems = s.gems.slice(), shape = SHAPES[s.tray[slot]];
+  shape.cells.forEach(([cx, cy], k) => { const i = (y + cy) * N + x + cx; g[i] = 1e6 * 8 + shape.color; if (s.trayGems[slot]?.at === k) gems[i] = s.trayGems[slot].kind; });
+  return blast(g, gems);
+}
+export function moveGems(gems, moves) {
+  const held = moves.filter(([f]) => gems[f]).map(([f, to]) => [to, gems[f], f]);
+  for (const [, , f] of held) gems[f] = 0;
+  for (const [to, k] of held) gems[to] = k;
+}
+/** A free tip, or points if there is no room for one. */
+function bonusTip(s) { if (s.tips < MAX_TIPS) { s.tips++; return true; } s.score += 100; return false; }
+/** Tucks owed gems into waiting blocks. No randomness, so daily deals stay the same for everyone. */
+function tuck(s) {
+  const given = [];
+  while (s.owed.length) {
+    const slot = s.tray.findIndex((id, i) => id !== null && !s.trayGems[i]);
+    if (slot < 0) break;
+    const kind = s.owed.shift(); s.trayGems[slot] = { kind, at: (s.turn * 7) % SHAPES[s.tray[slot]].cells.length }; given.push({ slot, kind });
+  }
+  return given;
+}
+/** Looks at everything one drop or tip did and hands out the rewards. */
+function reward(s, events) {
+  const clears = events.filter(e => e.t === 'clear'), found = [];
+  if (!clears.length) { const g = tuck(s); if (g.length) events.push({ t: 'gift', given: g }); return; }
+  const most = Math.max(...clears.map(c => c.n));
+  if (most === 2) found.push('double');
+  if (most > 2) found.push('triple');
+  if (clears.length > 1) found.push('chain');
+  if (clears.some(c => c.colors.length)) found.push('color');
+  if (clears.some(c => c.fired.some(f => f.by))) found.push('bang');
+  if (clears.some(c => c.empty)) { found.push('clean'); bonusTip(s); }
+  if (s.streak % HOT === 0) { found.push('hot'); s.owed.push('bomb'); }
+  if (most > 2 || clears.length > 1) s.owed.push('bolt'); else if (most === 2) s.owed.push('bomb');
+  s.owed = s.owed.slice(0, 3);
+  events.push({ t: 'gift', given: tuck(s), found });
+}
+
 /** Clears full lines and returns what happened, or null. chain: 1 for a drop, then 2, 3... within one tip. */
 function clear(s, chain, streak, tipped = false) {
-  const l = fullLines(s.grid);
-  if (!l.n) return null;
-  const cells = [];
-  for (let i = 0; i < N * N; i++) if (s.grid[i] && (l.rows.includes((i / N) | 0) || l.cols.includes(i % N))) { cells.push([i, s.grid[i] % 8]); s.grid[i] = 0; }
+  const l = fullLines(s.grid), b = blast(s.grid, s.gems, l);
+  if (!b) return null;
+  const lineCells = [...b.hit].filter(i => l.rows.includes((i / N) | 0) || l.cols.includes(i % N)).length;
+  const cells = [...b.hit].map(i => [i, s.grid[i] % 8]);
+  for (const i of b.hit) { s.grid[i] = 0; s.gems[i] = 0; }
   split(s);
-  const empty = s.grid.every(v => !v);
-  const points = linePoints(l.n) * chain * streak + (empty ? 300 : 0);
+  const empty = s.grid.every(v => !v), bang = b.fired.some(f => f.by) ? 2 : 1;
+  const points = (linePoints(l.n) + 5 * (cells.length - lineCells) + 100 * b.colors.length) * chain * streak * bang + (empty ? 300 : 0);
   s.score += points; s.lines += l.n;
   // Only lines finished by placing blocks fill the meter. Otherwise tips would pay for more tips forever.
   let earned = 0;
@@ -95,7 +160,7 @@ function clear(s, chain, streak, tipped = false) {
       s.charge -= tipCost(s); s.earned++; s.tips++; earned++;
     }
   }
-  return { t: 'clear', ...l, cells, points, chain, streak, empty, earned, grid: s.grid.slice() };
+  return { t: 'clear', ...l, cells, points, chain, streak, empty, earned, fired: b.fired, colors: b.colors, grid: s.grid.slice(), gems: s.gems.slice() };
 }
 /** A block cut in two by a clear becomes two blocks. */
 function split(s) {
@@ -119,12 +184,15 @@ export function place(s, slot, x, y) {
   if (!shape || !fits(s.grid, shape, x, y)) return null;
   const v = s.next++ * 8 + shape.color, cells = shape.cells.map(([cx, cy]) => (y + cy) * N + x + cx);
   for (const c of cells) s.grid[c] = v;
-  s.tray[slot] = null; s.score += cells.length; s.turn++;
-  const events = [{ t: 'place', cells, v }];
+  const gem = s.trayGems[slot];
+  if (gem) s.gems[cells[gem.at]] = gem.kind;
+  s.trayGems[slot] = null; s.tray[slot] = null; s.score += cells.length; s.turn++;
+  const events = [{ t: 'place', cells, v, gems: s.gems.slice() }];
   const c = clear(s, 1, s.streak + 1);
   if (c) { s.streak++; s.miss = 0; events.push(c); } else if (s.streak && ++s.miss >= GRACE) { s.streak = 0; s.miss = 0; events.push({ t: 'cool' }); }
   s.best = Math.max(s.best, s.streak);
   if (s.tray.every(p => p === null)) { deal(s); events.push({ t: 'deal', tray: s.tray.slice() }); }
+  reward(s, events);
   return events;
 }
 
@@ -163,23 +231,23 @@ export function tip(s, dir) {
   const events = [];
   for (let chain = 1; ; chain++) {
     const moves = slide(s.grid, dir);
+    moveGems(s.gems, moves);
     if (moves.length) events.push({ t: 'slide', dir, moves });
     const c = clear(s, chain, s.streak + 1, true);
     if (!c) break;
     events.push(c);
   }
   if (events.some(e => e.t === 'clear')) { s.streak++; s.miss = 0; s.best = Math.max(s.best, s.streak); }
+  reward(s, events);
   return events;
 }
 
 // ---- Dealing ----
-const WEIGHTS = [ // chance of each size class: at the start, and once it is as hard as it gets
-  [10, 34, 44, 11, 1], [5, 24, 45, 21, 5],
-];
-export const hardness = s => Math.min(1, s.lines / 90);
+const WEIGHTS = [[10, 34, 44, 11, 1], [5, 24, 45, 21, 5], [3, 14, 41, 30, 12]]; // chance of each size class: at the start, after 90 lines, after 270
+export const hardness = s => (s.lines < 90 ? s.lines / 90 : Math.min(2, 1 + (s.lines - 90) / 180));
 
 function draw(s, h) {
-  const w = WEIGHTS[0].map((a, i) => a + (WEIGHTS[1][i] - a) * h), sum = w.reduce((a, b) => a + b);
+  const k = Math.min(1, Math.floor(h)), w = WEIGHTS[k].map((a, i) => a + (WEIGHTS[k + 1][i] - a) * (h - k)), sum = w.reduce((a, b) => a + b);
   let r = rand(s) * sum, size = 0;
   while (r >= w[size] && size < 4) r -= w[size++];
   const pool = SHAPES.filter(p => p.size === size);
@@ -208,12 +276,12 @@ const finishes = (grid, id) => spots(grid, SHAPES[id]).some(([x, y]) => preview(
 function deal(s) {
   const h = hardness(s);
   if (s.mode === 'daily') { // the same blocks for everyone, whatever is on their board
-    const turn = Math.min(1, s.turn / 150);
+    const turn = Math.min(2, s.turn / 150);
     s.tray = Array.from({ length: SLOTS }, () => draw(s, turn));
     return;
   }
   // Endless never deals three blocks that can't all be placed. Early on it also likes to deal one that finishes a line.
-  const kind = rand(s) < 0.75 - 0.5 * h;
+  const kind = rand(s) < 0.75 - 0.35 * h;
   let ok = null;
   for (let k = 0; k < 24; k++) {
     const t = Array.from({ length: SLOTS }, () => draw(s, h));
@@ -238,7 +306,7 @@ export function status(s) {
 /** The one second chance per game: three small blocks and a full set of tips. */
 export function revive(s) {
   if (s.revived) return false;
-  s.revived = true; s.tips = MAX_TIPS; s.tray = [0, 1, 2];
+  s.revived = true; s.tips = MAX_TIPS; s.tray = [0, 1, 2]; s.trayGems = [null, null, null]; s.owed = ['bomb']; tuck(s);
   if (!canPlace(s)) s.tray = [0, 0, 0];
   return true;
 }

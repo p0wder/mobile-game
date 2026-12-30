@@ -4,6 +4,7 @@ const KEY = 'tiltaway.v1';
 const DEFAULTS = {
   best: 0, games: 0, lines: 0, taught: false, theme: 'toybox',
   daily: { day: '', best: 0, streak: 0 },
+  combos: {}, // combo book: id -> times made
   runs: { endless: null, daily: null }, // games in progress
   sound: true, music: true, buzz: true,
 };

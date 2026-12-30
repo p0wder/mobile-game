@@ -25,8 +25,8 @@ h1{font-size:clamp(46px,14vw,84px);margin-top:52px;transform:rotate(-4deg)}
 .actions{width:100%;max-width:400px;display:grid;gap:14px}
 .big{background:var(--btn);color:#fff;font-size:25px;padding:17px 20px;border-radius:20px;box-shadow:0 7px 0 var(--btnd)}
 .big:active{transform:translateY(5px);box-shadow:0 2px 0 var(--btnd)}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.pair button,.plain{background:var(--tray);color:var(--on,#fff);border-radius:18px;padding:11px 12px;min-height:50px}
+.pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pair button,.plain{background:var(--tray);color:var(--on,#fff);border-radius:18px;padding:11px 6px;min-height:50px}
 .pair b,.pair span{display:block}
 .pair span{font-size:14px;font-weight:600}
 
@@ -85,3 +85,8 @@ h2{font-size:29px}
 .fold-v #game header{max-width:none;margin:0;grid-template-columns:48px calc(var(--fx) - 88px) minmax(0,1fr);column-gap:12px}
 .fold-v #say{width:calc(var(--fx) - 24px);margin-inline:12px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#sheetList .combo{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left;background:var(--tray);color:var(--on,#fff);border-radius:16px;padding:8px 14px 8px 10px;line-height:1.25}
+#sheetList .combo canvas{width:44px;height:44px}
+#sheetList .combo b,#sheetList .combo span{display:block}
+#sheetList .combo span{font-size:14px;font-weight:600}
+#sheetList .combo i{font-style:normal;font-weight:800;font-size:15px}
